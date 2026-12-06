@@ -1,0 +1,17 @@
+{
+  "releases": [
+    {
+      "tag": "v2.4.4-supertia",
+      "tag_name": "v2.4.4-supertia",
+      "name": "Super Tia",
+      "highlights": [
+        {
+          "title": "Welcome to Super Tia",
+          "description": "Super Tia is a coding agent for Siemens TIA Portal, built on OpenCode. It reads and writes PLC and HMI projects in TIA Portal V16, V18 and V21, and rolls out the software of one PLC to the other PLCs of its group.",
+          "source": "Super Tia",
+          "items": []
+        }
+      ]
+    }
+  ]
+}

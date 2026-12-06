@@ -1,114 +1,67 @@
 <p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src=".github/assets/logo-ornate-light.svg" alt="OpenCode logo">
-    </picture>
-  </a>
+  <img src="packages/desktop/resources/icons/icon.png" width="112" alt="Super Tia">
 </p>
-<p align="center">The open source AI coding agent.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
+<h1 align="center">Super Tia</h1>
+<p align="center">The AI agent for TIA Portal: one program for the terminal and the desktop.</p>
 
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
-</p>
+Super Tia works with the project you have open in TIA Portal. It reads PLCs, blocks, tags, hardware and HMI screens, explains and writes code, reviews it against IEC 61131-3, rolls the software of one PLC out over the other PLCs of its group, and downloads to PLCs. It brings together what **TIA Agent** and **TiaMerge** did.
 
-[![OpenCode Terminal UI](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+It runs on Windows, next to TIA Portal V16, V18 and V21.
 
----
+| The TIA Portal panel | The roll-out |
+|---|---|
+| ![The TIA Portal panel](docs/supertia/screenshots/panel-blocks.png) | ![The roll-out](docs/supertia/screenshots/rollout-pick.png) |
 
-### Installation
+## What it does
 
-```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
+- **Sees the project.** Bind a session to the project that TIA Portal has open. The agent lists PLCs and blocks, reads the code, follows cross references and call trees, and answers questions about the project.
+- **Writes and reviews code.** In SCL and STL. Every write shows its plan first and waits for your answer.
+- **Three agents.** `build` does the work, `guide` explains read-only what to do by hand in TIA Portal, `review` adds an IEC 61131-3 review to every answer that shows code.
+- **The roll-out (TiaMerge).** Puts the software of the PLC with the change on the other PLCs of its group, with the review of what will change, warnings for later versions on a target, and undo.
+- **Batch download.** Checks every PLC for readiness, then downloads to them one after the other.
+- **The documentation search.** Index the TIA Portal manuals once; the agent searches them for its answers.
+- **Your rules.** Global rules and rules per project, read first and last in every session.
+- **Terminal and desktop.** The same agents and tools in the terminal interface, the desktop app and the command line.
 
-# Package managers
-npm i -g @opencode/cli@latest      # or bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS and Linux (recommended, always up to date)
-brew install opencode              # macOS and Linux (official brew formula, updated less)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # Any OS
-nix run github:anomalyco/opencode  # Nix
+Compare (the compare screen of TIA Agent) is not part of it.
+
+## Start
+
+1. Install `SuperTia-Setup-<version>-win-x64.exe` and connect a model (z.ai GLM is one click).
+2. Go to **Settings > TIA Portal** and click **Approve in TIA Portal** once, so that TIA Portal connects without asking.
+3. Open a project in TIA Portal. The project picker opens when Super Tia starts: pick the project and start a chat. Everything of TIA Agent and TiaMerge is in the **TIA Portal** section of the left menu.
+
+[INSTALL.md](docs/supertia/INSTALL.md) has the details, the command line and how to build from the sources.
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [INSTALL.md](docs/supertia/INSTALL.md) | What the computer needs, the installer, the first five minutes, building from the sources |
+| [USER-GUIDE.md](docs/supertia/USER-GUIDE.md) | Sessions and projects, the panel, the agents, the roll-out, batch download, rules, settings |
+| [TOOLS.md](docs/supertia/TOOLS.md) | Every tool with what it does and its parameters, the agents, the commands and the skills |
+| [TIA-TRUST.md](docs/supertia/TIA-TRUST.md) | Why TIA Portal asks whether Super Tia may connect, and how to approve it |
+| [TESTING.md](docs/supertia/TESTING.md) | What was tested, how, and what is still open |
+| [PLAN.md](docs/supertia/PLAN.md) | The plan and the ledger of what was built |
+
+## A question in the chat
+
+```
+Which PLCs are in this project, and what does each one do?
 ```
 
-> [!TIP]
-> Remove versions older than 0.1.x before installing.
-
-### Desktop App (BETA)
-
-OpenCode is also available as a desktop application. Download it from [opencode.ai/download](https://opencode.ai/download).
-
-| Platform              | Download                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm`, or `.AppImage`     |
-
-```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
+```
+Explain OB1 of PLF-01A-PLC, step by step.
 ```
 
-#### Installation Directory
+```
+Write an SCL function block that debounces an input, and add it to PLF-01A-PLC.
+```
 
-The install script installs OpenCode to `$HOME/.opencode/bin`.
+```
+/tia-rollout
+```
 
-### Agents
+## License
 
-OpenCode includes two built-in agents you can switch between with the `Tab` key.
-
-- **build** - Default, full-access agent for development work
-- **plan** - Read-only agent for analysis and code exploration
-  - Denies file edits by default
-  - Asks permission before running bash commands
-  - Ideal for exploring unfamiliar codebases or planning changes
-
-Also included is a **general** subagent for complex searches and multistep tasks.
-This is used internally and can be invoked using `@general` in messages.
-
-Learn more about [agents](https://opencode.ai/docs/agents).
-
-### Documentation
-
-For more info on how to configure OpenCode, [**head over to our docs**](https://opencode.ai/docs).
-
-### Contributing
-
-If you're interested in contributing to OpenCode, please read our [contributing docs](./CONTRIBUTING.md) before submitting a pull request.
-
-### Building on OpenCode
-
-If you are working on a project that's related to OpenCode and is using "opencode" as part of its name, for example "opencode-dashboard" or "opencode-mobile", please add a note to your README to clarify that it is not built by the OpenCode team and is not affiliated with us in any way.
-
----
-
-**Join our community** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+MIT. TIA Portal and Openness are products of Siemens; Super Tia is not made by Siemens.
