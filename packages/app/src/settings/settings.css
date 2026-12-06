@@ -285,7 +285,6 @@
 
 .settings-about-intro,
 .settings-about-credits,
-.settings-about-publication,
 .settings-about-details {
   display: flex;
   flex-direction: column;
@@ -350,32 +349,21 @@
 }
 
 .settings-about-credits,
-.settings-about-publication,
 .settings-about-details {
   gap: 16px;
 }
 
+/* Super Tia's wordmark, drawn with the icon colors of the theme. */
 .settings-about-wordmark {
   width: 178px;
   height: 32px;
   flex-shrink: 0;
-  opacity: 0.2;
-  color: var(--v2-text-text-muted);
-  fill: currentColor;
-}
-
-.settings-about-letter-shadow {
-  opacity: 0.3;
+  color: var(--icon-strong-base);
 }
 
 .settings-about-faint,
 .settings-about-credits {
   color: var(--v2-text-text-faint);
-}
-
-.settings-about-legal {
-  width: 109.2px;
-  height: 19.2px;
 }
 
 .settings-about-copyright {
@@ -385,13 +373,6 @@
   flex-direction: column;
   align-items: center;
   gap: 12px;
-}
-
-.settings-about-anomaly-brush {
-  width: 126.72px;
-  height: 48.384px;
-  flex-shrink: 0;
-  pointer-events: none;
 }
 
 .settings-about-content a {

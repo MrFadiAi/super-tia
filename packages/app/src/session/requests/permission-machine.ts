@@ -4,6 +4,9 @@ export const PERMISSION_REPLIED_LIMIT = 256
 
 export type PermissionDecision = "once" | "always" | "reject"
 
+/** A dock button's decision: the server decisions, plus "session" for the client-side session scope. */
+export type PermissionDockDecision = PermissionDecision | "session"
+
 // One permission request's manual reply from the dock. `attempt` advances on each try, so a late failure or timeout
 // from an earlier click cannot move a newer one. `replied` is terminal: an answered request never re-enables or
 // resurfaces before `permission.replied` removes it from the store.

@@ -18,6 +18,7 @@ import { Menu } from "@opencode/ui/menu"
 import { Tooltip } from "@opencode/ui/tooltip"
 import type { HomeProjectSelection, LocalProject } from "@/shell/state/layout"
 import { ServerConnection } from "@/runtime/server/registry"
+import { PluginSlot } from "@/runtime/plugin/render"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerRowMenuView, serverMenuLabels } from "@/servers/registry/row-menu"
 import { ServerHealthIndicator } from "@/servers/registry/row"
@@ -80,7 +81,6 @@ export type HomeProjectsViewProps = {
   onClearNotifications: (server: ServerConnection.Any, project: LocalProject) => void
   onHideProject: (server: ServerConnection.Any, project: LocalProject) => void
   onOpenSettings: () => void
-  onOpenHelp: () => void
   /** Opens Automations; surfaces without it (pages) leave the entry out. */
   automations?: HomeAutomationsEntry
   /** With `dropdown`, opens the panel from a compact picker at the end of Home's search field. */
@@ -244,6 +244,10 @@ function HomeProjectsPanel(props: HomeProjectsViewProps) {
         props.onWheel(event)
       }}
     >
+      {/* A built-in plugin's own section comes first, above the projects. */}
+      <Show when={!props.dropdown}>
+        <PluginSlot at="home.sidebar" input={{}} />
+      </Show>
       <Show when={!props.dropdown}>
         <div class="flex h-7 min-w-0 shrink-0 items-center justify-between pl-1.5 pr-3">
           {/* Below lg, Projects heads the page on the collapsed sidebar toggle's line. Starting the space at the row's
@@ -379,7 +383,6 @@ function HomeProjectsPanel(props: HomeProjectsViewProps) {
         class="mb-8 mt-4 hidden shrink-0 lg:flex"
         classList={{ "!hidden": !!props.dropdown }}
         onOpenSettings={props.onOpenSettings}
-        onOpenHelp={props.onOpenHelp}
         automations={props.automations}
         language={props.language}
       />
@@ -393,7 +396,6 @@ export function HomeUtilityNav(props: {
   class?: string
   classList?: Record<string, boolean>
   onOpenSettings: () => void
-  onOpenHelp: () => void
   automations?: HomeAutomationsEntry
   language: ReturnType<typeof useLanguage>
 }) {
@@ -420,14 +422,6 @@ export function HomeUtilityNav(props: {
       >
         <Icon name="settings-gear" />
         <span class={HOME_PROJECT_NAV_LABEL}>{props.language.t("sidebar.settings")}</span>
-      </HomeProjectNavButton>
-      <HomeProjectNavButton
-        type="button"
-        class="text-v2-text-text-faint [&>[data-slot=icon-svg]]:text-v2-icon-icon-muted"
-        onClick={props.onOpenHelp}
-      >
-        <Icon name="help" />
-        <span class={HOME_PROJECT_NAV_LABEL}>{props.language.t("sidebar.help")}</span>
       </HomeProjectNavButton>
     </div>
   )

@@ -21,7 +21,7 @@ import {
 import { promptPreview } from "./prompt-preview"
 import { findSession } from "./session"
 
-/** Opens the `opencode://` links the desktop app receives, for as long as the shell lives. */
+/** Opens the `supertia://` links the desktop app receives, for as long as the shell lives. */
 export function useDeepLinks() {
   const platform = usePlatform()
   const servers = useServers()

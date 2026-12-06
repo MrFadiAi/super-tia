@@ -4,6 +4,7 @@ import { Schema } from "effect"
 import { Menu } from "@opencode/ui/menu"
 import { uuid } from "@opencode/util/uuid"
 import { useLanguage } from "@/runtime/i18n/language"
+import { PluginSlot } from "@/runtime/plugin/render"
 import { Persistence } from "@/runtime/persistence/schema"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -220,6 +221,7 @@ export function NavigationSessions(props: {
       groups={props.groups.groups()}
       loading={source.inbox.loading()}
       actions={props.actions}
+      section={<PluginSlot at="navigation.sidebar" input={{}} />}
       filter={
         <NavigationFilterMenu
           filters={local.filters}

@@ -63,6 +63,9 @@
     flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: 13px;
   }
 
@@ -167,10 +170,64 @@
     color: var(--v2-text-text-muted);
   }
 
+  /* How long a pending call has been going. Dim like the row's other descriptors, and never truncated. */
+  [data-slot="basic-tool-tool-elapsed"] {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-family: var(--font-family-sans);
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    font-style: normal;
+    font-weight: var(--font-weight-regular);
+    line-height: var(--line-height-compact);
+    letter-spacing: var(--letter-spacing-normal);
+    color: var(--v2-text-text-muted);
+
+    &::before {
+      content: "·";
+      margin-inline-end: 4px;
+    }
+  }
+
   [data-slot="basic-tool-tool-action"] {
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
+  }
+
+  /* Reassurance beside the elapsed counter for calls that legitimately run minutes. Shrinks with an ellipsis like
+     the subtitle so it never changes the row's height. */
+  [data-slot="basic-tool-tool-hint"] {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-family-sans);
+    font-size: 13px;
+    font-style: normal;
+    font-weight: var(--font-weight-regular);
+    line-height: var(--line-height-compact);
+    letter-spacing: var(--letter-spacing-normal);
+    color: var(--v2-text-text-muted);
+
+    &::before {
+      content: "·";
+      margin-inline-end: 4px;
+    }
+  }
+
+  /* Completed-call markers beside the title: a truncation badge, or a note that the call returned nothing. */
+  [data-slot="basic-tool-tool-marker"] {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 4px;
+
+    &::before {
+      content: "·";
+      margin-inline-end: 4px;
+    }
   }
 }
 
@@ -230,6 +287,7 @@
   }
 
   [data-component="tool-trigger"],
+  [data-slot="basic-tool-tool-info"],
   [data-slot="basic-tool-tool-info-main"] {
     gap: 6px;
   }

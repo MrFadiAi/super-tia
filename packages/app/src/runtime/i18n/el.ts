@@ -1,5 +1,5 @@
 export const dict = {
-  "desktop.menu.app": "OpenCode",
+  "desktop.menu.app": "Super Tia",
   "desktop.menu.file": "Αρχείο",
   "desktop.menu.edit": "Επεξεργασία",
   "desktop.menu.view": "Προβολή",
@@ -38,18 +38,18 @@ export const dict = {
   "desktop.menu.nextProject": "Επόμενο έργο",
   "desktop.menu.minimize": "Ελαχιστοποίηση",
   "desktop.menu.maximize": "Μεγιστοποίηση",
-  "desktop.menu.documentation": "OpenCode Τεκμηρίωση",
+  "desktop.menu.documentation": "Super Tia Τεκμηρίωση",
   "desktop.menu.supportForum": "Φόρουμ υποστήριξης",
   "desktop.menu.shareFeedback": "Κοινή χρήση σχολίων",
   "desktop.menu.reportBug": "Αναφορά σφάλματος",
-  "desktop.menu.ariaLabel": "OpenCode μενού",
+  "desktop.menu.ariaLabel": "Super Tia μενού",
   "desktop.recovery.action.relaunch": "Επανεκκίνηση",
   "desktop.recovery.action.exportLogs": "Εξαγωγή αρχείων καταγραφής",
   "desktop.recovery.action.keepWaiting": "Συνεχίστε την αναμονή",
   "desktop.recovery.action.quit": "Τερματισμός",
-  "desktop.recovery.loadFailed": "OpenCode απέτυχε η φόρτωση",
-  "desktop.recovery.terminated": "OpenCode το παράθυρο τερματίστηκε απροσδόκητα",
-  "desktop.recovery.unresponsive": "OpenCode δεν αποκρίνεται",
+  "desktop.recovery.loadFailed": "Super Tia απέτυχε η φόρτωση",
+  "desktop.recovery.terminated": "Super Tia το παράθυρο τερματίστηκε απροσδόκητα",
+  "desktop.recovery.unresponsive": "Super Tia δεν αποκρίνεται",
   "desktop.recovery.unresponsive.detail":
     "Μπορείτε να επανεκκινήσετε την εφαρμογή, να ανοίξετε τα αρχεία καταγραφής ή να συνεχίσετε να περιμένετε.",
   "desktop.recovery.loadFailed.detail": "Παράθυρο: {{window}}\nURL: {{url}}\nΣφάλμα: {{code}} {{description}}",
@@ -152,7 +152,7 @@ export const dict = {
   "provider.connect.status.waiting": "Αναμονή για εξουσιοδότηση",
   "provider.connect.status.failed": "Η εξουσιοδότηση απέτυχε: {{error}}",
   "provider.connect.apiKey.description":
-    "Εισαγάγετε το κλειδί {{provider}} API για να συνδέσετε τον λογαριασμό σας και χρησιμοποιήστε μοντέλα {{provider}} στο OpenCode.",
+    "Εισαγάγετε το κλειδί {{provider}} API για να συνδέσετε τον λογαριασμό σας και χρησιμοποιήστε μοντέλα {{provider}} στο Super Tia.",
   "provider.connect.apiKey.label": "{{provider}} API κλειδί",
   "provider.connect.apiKey.placeholder": "API κλειδί",
   "provider.connect.apiKey.required": "API απαιτείται κλειδί",
@@ -203,8 +203,6 @@ export const dict = {
   "common.default": "Προεπιλογή",
   "common.attachment": "συνημμένο",
   "prompt.placeholder.shell": "Εισαγωγή εντολής κελύφους… {{example}}",
-  "prompt.placeholder.normal": 'Ρωτήστε οτιδήποτε… "{{example}}"',
-  "prompt.mode.shell": "Shell",
   "prompt.mode.normal": "Προτροπή",
   "session.child.backToParent": "Επιστροφή στην κύρια συνεδρία.",
   "prompt.action.attachFile": "Προσθήκη αρχείων",
@@ -267,7 +265,7 @@ export const dict = {
   "error.page.action.checkUpdates": "Έλεγχος για ενημερώσεις",
   "error.page.action.updateTo": "Ενημέρωση σε {{version}}",
   "error.page.circular": "[Circular]",
-  "error.page.report.prefix": "Αναφέρετε αυτό το σφάλμα στην ομάδα OpenCode",
+  "error.page.report.prefix": "Αναφέρετε αυτό το σφάλμα στην ομάδα Super Tia",
   "error.page.report.discord": "στο Discord",
   "error.page.version": "Έκδοση: {{version}}",
   "error.dev.rootNotFound":
@@ -288,9 +286,9 @@ export const dict = {
   "error.chain.responseBody": "Σώμα απόκρισης:\n{{body}}",
   "error.chain.didYouMean": "Μήπως εννοείτε: {{suggestions}}",
   "error.chain.modelNotFound": "Το μοντέλο δεν βρέθηκε: {{provider}}/{{model}}",
-  "error.chain.checkConfig": "Ελέγξτε τη διαμόρφωση (opencode.json) ονόματα παρόχου/μοντέλων",
+  "error.chain.checkConfig": "Ελέγξτε τη διαμόρφωση (supertia.json) ονόματα παρόχου/μοντέλων",
   "error.chain.mcpFailed":
-    'MCP διακομιστής "{{name}}" απέτυχε. Σημείωση, το OpenCode δεν υποστηρίζει ακόμη έλεγχο ταυτότητας MCP.',
+    'MCP διακομιστής "{{name}}" απέτυχε. Σημείωση, το Super Tia δεν υποστηρίζει ακόμη έλεγχο ταυτότητας MCP.',
   "error.chain.providerAuthFailed": "Ο έλεγχος ταυτότητας παρόχου απέτυχε ({{provider}}): {{message}}",
   "error.chain.providerInitFailed":
     'Απέτυχε η προετοιμασία του παρόχου "{{provider}}". Ελέγξτε τα διαπιστευτήρια και τη διαμόρφωση.',
@@ -395,16 +393,16 @@ export const dict = {
   "settings.general.section.notifications": "Ειδοποιήσεις συστήματος",
   "settings.general.section.sounds": "Ηχητικά εφέ",
   "settings.general.row.language.title": "Γλώσσα",
-  "settings.general.row.language.description": "Αλλαγή της γλώσσας εμφάνισης για το OpenCode",
+  "settings.general.row.language.description": "Αλλαγή της γλώσσας εμφάνισης για το Super Tia",
   "settings.general.row.shell.title": "Τερματικό κέλυφος",
   "settings.general.row.shell.description": "Κέλυφος που χρησιμοποιείται από το τερματικό και τα εργαλεία του πράκτορα",
   "settings.general.row.shell.autoDefault": "Αυτόματο (Προεπιλογή)",
   "settings.general.row.shell.terminalOnly": "μόνο τερματικό",
   "settings.general.row.colorScheme.title": "Χρωματικός συνδυασμός",
   "settings.general.row.colorScheme.description":
-    "Επιλέξτε εάν το OpenCode ακολουθεί το σύστημα, το ανοιχτό ή το σκοτεινό θέμα",
+    "Επιλέξτε εάν το Super Tia ακολουθεί το σύστημα, το ανοιχτό ή το σκοτεινό θέμα",
   "settings.general.row.theme.title": "Θέμα",
-  "settings.general.row.theme.description": "Προσαρμογή του τρόπου με τον οποίο έχει θέμα το OpenCode.",
+  "settings.general.row.theme.description": "Προσαρμογή του τρόπου με τον οποίο έχει θέμα το Super Tia.",
   "settings.general.row.font.title": "Γραμματοσειρά κώδικα",
   "settings.general.row.font.description": "Προσαρμογή της γραμματοσειράς που χρησιμοποιείται στα μπλοκ κώδικα",
   "settings.general.row.terminalFont.title": "Τερματική γραμματοσειρά",
@@ -600,7 +598,7 @@ export const dict = {
   "settings.extensions.tab.mcps": "MCP",
   "settings.extensions.tab.skills": "Δεξιότητες",
   "settings.extensions.availableAll": "Διαθέσιμο σε όλα τα έργα",
-  "settings.extensions.manageConfig": "Διαχείριση στο opencode.json",
+  "settings.extensions.manageConfig": "Διαχείριση στο supertia.json",
   "settings.extensions.addSkills": "Πώς να προσθέσετε δεξιότητες",
   "project.settings.extensions.description": "Προβολή επεκτάσεων που είναι διαθέσιμες σε αυτό το έργο",
   "project.settings.extensions.tab.lsps": "LSP",
@@ -617,7 +615,7 @@ export const dict = {
   "command.project.copyID": "Αντιγραφή ID έργου",
   "command.session.copyID": "Αντιγραφή ID συνεδρίας",
   "server.row.incompatible":
-    "Αυτός ο διακομιστής εκτελεί το OpenCode {{version}}, το οποίο δεν είναι συμβατό με αυτήν την εφαρμογή. Αναβαθμίστε τον σε OpenCode V2 για να συνεχίσετε.",
+    "Αυτός ο διακομιστής εκτελεί το Super Tia {{version}}, το οποίο δεν είναι συμβατό με αυτήν την εφαρμογή. Αναβαθμίστε τον σε Super Tia V2 για να συνεχίσετε.",
   "toast.session.copyID.failed.title": "Αποτυχία αντιγραφής του ID συνεδρίας",
   "toast.session.copyID.failed.description": "Παρουσιάστηκε σφάλμα κατά την αντιγραφή του ID συνεδρίας",
   "toast.project.copyID.failed.title": "Αποτυχία αντιγραφής του ID έργου",
@@ -627,7 +625,7 @@ export const dict = {
   "error.page.action.reload": "Επαναφόρτωση",
   "session.error.incompatible": "Αυτή η έκδοση διακομιστή δεν υποστηρίζεται",
   "session.error.incompatible.description":
-    "Ο διακομιστής {{server}} εκτελεί το OpenCode {{version}}, το οποίο δεν είναι συμβατό με αυτήν την εφαρμογή. Αναβαθμίστε τον διακομιστή σε OpenCode V2 για να συνεχίσετε.",
+    "Ο διακομιστής {{server}} εκτελεί το Super Tia {{version}}, το οποίο δεν είναι συμβατό με αυτήν την εφαρμογή. Αναβαθμίστε τον διακομιστή σε Super Tia V2 για να συνεχίσετε.",
   "session.background.moveInline": "Πατήστε {{keybind}} για να μετακινήσετε την εργασία που εκτελείται στο παρασκήνιο",
   "dialog.server.menu.hide": "Απόκρυψη από τη λίστα έργων",
   "dialog.server.menu.show": "Εμφάνιση στη λίστα έργων",
@@ -681,12 +679,12 @@ export const dict = {
   "settings.about.otherContributor.other": "{{count}} άλλοι",
   "settings.about.firstPublished": "Πρωτοδημοσιεύτηκε στο Μιζούρι των Η.Π.Α",
   "settings.about.firstIllustrated": "Εικονογραφήθηκε για πρώτη φορά στο Λονδίνο της Αγγλίας",
-  "settings.about.website": "www.opencode.ai",
-  "settings.about.description": "OpenCode, ο παράγοντας κωδικοποίησης ανοιχτού κώδικα",
+  "settings.about.website": "github.com/MrFadiAi/supertia",
+  "settings.about.description": "Super Tia, the coding agent for Siemens TIA Portal, built on OpenCode",
   "settings.about.trademark": "Το OpenCode είναι σήμα κατατεθέν της Anomaly Innovations, Inc.",
   "settings.about.typeset": "Δακτυλογράφηση σε Inter και OpenMono",
   "settings.about.tagline": "Το AI δεν μπορεί να δημιουργήσει εξαιρετικό λογισμικό, χωρίς εσάς",
-  "settings.about.copyright": "© Anomaly Innovations, Inc.",
+  "settings.about.copyright": "Super Tia © its contributors. OpenCode © Anomaly Innovations, Inc.",
   "project.settings.title": "Επεξεργασία έργου",
   "settings.timeline.title": "Χρονολόγιο",
   "settings.timeline.detail": "Λεπτομέρειες χρονολογίου",
@@ -727,9 +725,9 @@ export const dict = {
   "server.connect.failed":
     "Δεν ήταν δυνατή η σύνδεση. Ελέγξτε τη διεύθυνση του διακομιστή και τον κωδικό πρόσβασης και, στη συνέχεια, δοκιμάστε ξανά.",
   "server.connect.scan": "Σάρωση κωδικού QR",
-  "server.connect.scan.description": "Στρέψτε την κάμερά σας στον κωδικό QR που εμφανίζεται από το opencode pair.",
+  "server.connect.scan.description": "Στρέψτε την κάμερά σας στον κωδικό QR που εμφανίζεται από το supertia pair.",
   "server.connect.scan.invalid":
-    "Αυτός δεν είναι κωδικός σύζευξης OpenCode. Σαρώστε τον κωδικό που εμφανίζεται από το opencode pair.",
+    "Αυτός δεν είναι κωδικός σύζευξης Super Tia. Σαρώστε τον κωδικό που εμφανίζεται από το supertia pair.",
   "server.connect.camera": "Κάμερα ζευγοποίησης",
   "server.connect.camera.starting": "Άνοιγμα κάμερας…",
   "server.connect.mixedContent":
@@ -739,8 +737,6 @@ export const dict = {
   "server.connect.camera.error":
     "Δεν ήταν δυνατό το άνοιγμα της κάμερας. Επιτρέψτε την πρόσβαση στην κάμερα ή εισαγάγετε τα στοιχεία της σύνδεσής σας με μη αυτόματο τρόπο.",
   "dialog.server.menu.remove": "Αφαίρεση",
-  "home.workspaceTip":
-    "Ξεκινήστε την επόμενη συνεδρία σε νέο χώρο εργασίας για να διατηρήσετε τις αλλαγές απομονωμένες",
   "session.tab.add": "Προσθήκη καρτέλας",
   "session.tab.closeOthers": "Κλείσιμο των άλλων καρτελών",
   "session.queue.attachments.one": "Συν {{count}} συνημμένο",
@@ -766,7 +762,7 @@ export const dict = {
     "Επιλέξτε τους πράκτορες παροχής αναζήτησης που χρησιμοποιούν για την αναζήτηση στον ιστό",
   "settings.projects.search.placeholder": "Αναζήτηση έργων",
   "project.settings.name.title": "Όνομα έργου",
-  "project.settings.name.description": "Το όνομα που εμφανίζεται για αυτό το έργο σε όλο το OpenCode",
+  "project.settings.name.description": "Το όνομα που εμφανίζεται για αυτό το έργο σε όλο το Super Tia",
   "project.settings.icon.description": "Προτείνεται: 128×128 px. Κάντε κλικ ή σύρετε για να ανεβάσετε μια εικόνα.",
   "project.settings.color.description":
     "Χρησιμοποιείται για το εικονίδιο του έργου όταν δεν έχει οριστεί προσαρμοσμένη εικόνα",
@@ -775,13 +771,13 @@ export const dict = {
     "Χρησιμοποιήστε το $OPENCODE_WORKTREE_BASE για το βασικό δέντρο εργασίας.",
   "project.settings.worktree.startup.hint.new": "Χρησιμοποιήστε το $OPENCODE_WORKTREE_PATH για το νέο δέντρο εργασίας.",
   "project.settings.extensions.empty.mcps.title": "Όχι MCPs ακόμα",
-  "project.settings.extensions.empty.mcps.description": "Το MCPs διαθέσιμο στο OpenCode θα εμφανιστεί εδώ",
+  "project.settings.extensions.empty.mcps.description": "Το MCPs διαθέσιμο στο Super Tia θα εμφανιστεί εδώ",
   "project.settings.extensions.empty.plugins.title": "Δεν υπάρχουν πρόσθετα ακόμα",
   "project.settings.extensions.empty.plugins.description":
-    "Τα πρόσθετα που είναι διαθέσιμα στο OpenCode θα εμφανιστούν εδώ",
+    "Τα πρόσθετα που είναι διαθέσιμα στο Super Tia θα εμφανιστούν εδώ",
   "project.settings.extensions.empty.skills.title": "Δεν υπάρχουν ακόμη δεξιότητες",
   "project.settings.extensions.empty.skills.description":
-    "Οι δεξιότητες που είναι διαθέσιμες στο OpenCode θα εμφανιστούν εδώ",
+    "Οι δεξιότητες που είναι διαθέσιμες στο Super Tia θα εμφανιστούν εδώ",
   "project.settings.extensions.lsp.configured": "Διακομιστές γλώσσας που έχουν διαμορφωθεί",
   "project.settings.extensions.lsp.status.enabled": "Ενεργοποιήθηκε στο config",
   "project.settings.extensions.lsp.status.disabled": "Απενεργοποιήθηκε στη διαμόρφωση",
@@ -803,7 +799,7 @@ export const dict = {
   "settings.timeline.collapsed.label": "Το {{activity}} κατέρρευσε",
   "session.new.workspace.search.empty": "Δεν υπάρχουν δέντρα εργασίας που να ταιριάζουν",
   "settings.workspaces.description": "Ελέγξτε τα δέντρα εργασίας και διαχειριστείτε τη χρήση του δίσκου",
-  "settings.workspaces.empty.description": "Τα δέντρα εργασίας που δημιουργήθηκαν στο OpenCode θα εμφανιστούν εδώ",
+  "settings.workspaces.empty.description": "Τα δέντρα εργασίας που δημιουργήθηκαν στο Super Tia θα εμφανιστούν εδώ",
   "settings.workspaces.sessions.filtered.one": "Συνεδρία {{count}}",
   "settings.workspaces.sessions.filtered.other": "Συνεδρίες {{count}}",
   "settings.workspaces.deleteAll.confirm.one": "Αυτό θα διαγράψει οριστικά το επιλεγμένο δέντρο εργασίας {{count}}.",
@@ -855,22 +851,22 @@ export const dict = {
   "voice.captions.hide": "Απόκρυψη υποτίτλων",
   "voice.connecting": "Σύνδεση…",
   "voice.you": "Εσείς:",
-  "voice.assistant": "OpenCode:",
+  "voice.assistant": "Super Tia:",
   "voice.failure.unavailable": "Οι φωνητικές κλήσεις απαιτούν κλειδί API του OpenAI σε αυτόν τον διακομιστή.",
   "voice.failure.microphone": "Απαιτείται πρόσβαση στο μικρόφωνο για την κλήση.",
   "voice.failure.dropped": "Η κλήση αποσυνδέθηκε.",
   "voice.failure.connection": "Δεν ήταν δυνατή η σύνδεση της κλήσης.",
-  "desktop.microphoneUsage": "Το OpenCode χρησιμοποιεί το μικρόφωνό σας για φωνητικές κλήσεις.",
+  "desktop.microphoneUsage": "Το Super Tia χρησιμοποιεί το μικρόφωνό σας για φωνητικές κλήσεις.",
   "desktop.documentsFolderUsage":
-    "Το OpenCode χρησιμοποιεί αρχεία στον φάκελο Έγγραφα για τα έργα που ανοίγετε και τις εντολές που εκτελείτε εκεί.",
+    "Το Super Tia χρησιμοποιεί αρχεία στον φάκελο Έγγραφα για τα έργα που ανοίγετε και τις εντολές που εκτελείτε εκεί.",
   "desktop.desktopFolderUsage":
-    "Το OpenCode χρησιμοποιεί αρχεία στην Επιφάνεια εργασίας για τα έργα που ανοίγετε και τις εντολές που εκτελείτε εκεί.",
+    "Το Super Tia χρησιμοποιεί αρχεία στην Επιφάνεια εργασίας για τα έργα που ανοίγετε και τις εντολές που εκτελείτε εκεί.",
   "desktop.downloadsFolderUsage":
-    "Το OpenCode χρησιμοποιεί αρχεία στον φάκελο Λήψεις για τα έργα που ανοίγετε και τις εντολές που εκτελείτε εκεί.",
+    "Το Super Tia χρησιμοποιεί αρχεία στον φάκελο Λήψεις για τα έργα που ανοίγετε και τις εντολές που εκτελείτε εκεί.",
   "desktop.networkVolumesUsage":
-    "Το OpenCode χρησιμοποιεί αρχεία σε τόμους δικτύου για τα έργα που ανοίγετε και τις εντολές που εκτελείτε εκεί.",
+    "Το Super Tia χρησιμοποιεί αρχεία σε τόμους δικτύου για τα έργα που ανοίγετε και τις εντολές που εκτελείτε εκεί.",
   "desktop.removableVolumesUsage":
-    "Το OpenCode χρησιμοποιεί αρχεία σε αφαιρούμενους τόμους για τα έργα που ανοίγετε και τις εντολές που εκτελείτε εκεί.",
+    "Το Super Tia χρησιμοποιεί αρχεία σε αφαιρούμενους τόμους για τα έργα που ανοίγετε και τις εντολές που εκτελείτε εκεί.",
   "desktop.contextMenu.spellcheck": "Ορθογραφικός έλεγχος",
   "desktop.contextMenu.spellcheckLanguages": "Γλώσσες ορθογραφικού ελέγχου",
   "session.location.unavailable": "Η τοποθεσία της συνεδρίας δεν είναι διαθέσιμη",
@@ -911,7 +907,7 @@ export const dict = {
   "palette.group.settings": "Ρυθμίσεις",
   "palette.session.location": "{{project}} · {{server}}",
   "dialog.provider.title": "Ενσωματώσεις",
-  "dialog.provider.description": "Συνδέστε υπηρεσίες ώστε να μπορεί να τις χρησιμοποιεί το OpenCode.",
+  "dialog.provider.description": "Συνδέστε υπηρεσίες ώστε να μπορεί να τις χρησιμοποιεί το Super Tia.",
   "dialog.provider.group.services": "Υπηρεσίες",
   "dialog.provider.environmentOnly": "Μόνο από το περιβάλλον",
   "dialog.provider.signInRequired": "Απαιτείται σύνδεση →",
@@ -969,7 +965,7 @@ export const dict = {
   "provider.connect.models.available": "Διαθέσιμα μοντέλα",
   "provider.connect.chatgptWelcome.title": "Το ChatGPT συνδέθηκε",
   "provider.connect.chatgptWelcome.description":
-    "Τα επιλέξιμα αιτήματα στο OpenCode μπορούν να χρησιμοποιούν το πρόγραμμα ChatGPT σας.",
+    "Τα επιλέξιμα αιτήματα στο Super Tia μπορούν να χρησιμοποιούν το πρόγραμμα ChatGPT σας.",
   "provider.connect.chatgptWelcome.usage": "Διαχείριση χρήσης στις ρυθμίσεις του ChatGPT",
   "provider.connect.chatgptWelcome.confirm": "Κατάλαβα",
   "provider.connect.models.list": "Διαθέσιμα μοντέλα από {{provider}}",
@@ -987,7 +983,7 @@ export const dict = {
   "provider.connect.console.openingBrowser": "Άνοιγμα προγράμματος περιήγησης",
   "provider.connect.remote.label": "στο {{server}}",
   "provider.connect.remote.description":
-    "Τα διαπιστευτήρια του OpenCode θα αποθηκευτούν σε αυτόν τον διακομιστή. Τα μοντέλα θα είναι διαθέσιμα μέσω αυτού του διακομιστή.",
+    "Τα διαπιστευτήρια του Super Tia θα αποθηκευτούν σε αυτόν τον διακομιστή. Τα μοντέλα θα είναι διαθέσιμα μέσω αυτού του διακομιστή.",
   "provider.connect.claudeAgent.description":
     "Χρησιμοποιήστε το πρόγραμμα Claude σας ή άλλη σύνδεση Claude Code. Εγκαταστήστε το Claude Code και συνδεθείτε πρώτα.",
   "provider.connect.claudeAgent.install": "Εγκατάσταση Claude Code",
@@ -1021,7 +1017,7 @@ export const dict = {
     "Δεν ήταν δυνατό το άνοιγμα του προγράμματος περιήγησης. Επιλέξτε Άνοιγμα προγράμματος περιήγησης για να δοκιμάσετε ξανά.",
   "provider.connect.oauth.paste.toggle": "Συνδέεστε από άλλη συσκευή;",
   "provider.connect.oauth.paste.description":
-    "Αν το πρόγραμμα περιήγησης δεν μπορεί να φτάσει στο μηχάνημα που εκτελεί το OpenCode, επικολλήστε το URL στο οποίο ανακατευθύνθηκε.",
+    "Αν το πρόγραμμα περιήγησης δεν μπορεί να φτάσει στο μηχάνημα που εκτελεί το Super Tia, επικολλήστε το URL στο οποίο ανακατευθύνθηκε.",
   "provider.connect.oauth.expired": "Η εξουσιοδότηση έληξε",
   "model.details.input.text": "Κείμενο",
   "model.details.input.image": "Εικόνα",
@@ -1058,7 +1054,7 @@ export const dict = {
   "dialog.mcp.signIn": "Σύνδεση",
   "dialog.mcp.signIn.open": "Σύνδεση στο {{name}}",
   "dialog.mcp.signIn.description":
-    "Το πρόγραμμα περιήγησης ανοίγει για να συνδεθείτε στο {{name}}. Αν δεν μπορεί να φτάσει στο μηχάνημα που εκτελεί το OpenCode, επικολλήστε παρακάτω το URL στο οποίο ανακατευθύνθηκε.",
+    "Το πρόγραμμα περιήγησης ανοίγει για να συνδεθείτε στο {{name}}. Αν δεν μπορεί να φτάσει στο μηχάνημα που εκτελεί το Super Tia, επικολλήστε παρακάτω το URL στο οποίο ανακατευθύνθηκε.",
   "dialog.mcp.signIn.syncFailed": "Συνδεθήκατε, αλλά δεν ήταν δυνατή η ανανέωση του {{name}}: {{error}}",
   "dialog.mcp.error.details":
     "Διακομιστής MCP: {{name}}\nΚατάσταση: απέτυχε\nΔιαμόρφωση: mcp.servers.{{name}}\nΣφάλμα: {{error}}",
@@ -1087,11 +1083,11 @@ export const dict = {
   "server.connect.link": "Σύνδεσμος ζευγοποίησης",
   "server.connect.link.placeholder": "http://192.168.1.2:4096/auth/connect/…",
   "server.connect.link.invalid":
-    "Επικολλήστε ολόκληρο τον σύνδεσμο ζευγοποίησης από το opencode pair ή από Ρυθμίσεις → Ζευγοποίηση στον υπολογιστή του διακομιστή.",
+    "Επικολλήστε ολόκληρο τον σύνδεσμο ζευγοποίησης από το supertia pair ή από Ρυθμίσεις → Ζευγοποίηση στον υπολογιστή του διακομιστή.",
   "server.connect.password.prompt": "Δεν έχετε σύνδεσμο ζευγοποίησης;",
   "server.connect.password.use": "Χρήση κωδικού πρόσβασης",
   "server.connect.password.hint":
-    "Για να τον δείτε, εκτελέστε opencode service get password στον υπολογιστή του διακομιστή.",
+    "Για να τον δείτε, εκτελέστε supertia service get password στον υπολογιστή του διακομιστή.",
   "server.connect.link.prompt": "Έχετε σύνδεσμο ζευγοποίησης;",
   "server.connect.link.use": "Χρήση συνδέσμου ζευγοποίησης",
   "server.connect.pair.link":
@@ -1099,11 +1095,11 @@ export const dict = {
   "server.connect.scan.failed":
     "Αυτό το πρόγραμμα περιήγησης δεν μπόρεσε να διαβάσει τον κωδικό QR. Εισαγάγετε τα στοιχεία σύνδεσης χειροκίνητα.",
   "server.connect.link.expired":
-    "Αυτός ο σύνδεσμος ζευγοποίησης έληξε ή έχει ήδη χρησιμοποιηθεί. Εκτελέστε opencode pair για να λάβετε νέο.",
+    "Αυτός ο σύνδεσμος ζευγοποίησης έληξε ή έχει ήδη χρησιμοποιηθεί. Εκτελέστε supertia pair για να λάβετε νέο.",
   "server.connect.link.unreachable":
     "Δεν ήταν δυνατή η πρόσβαση στο {{url}}. Βεβαιωθείτε ότι αυτή η συσκευή μπορεί να φτάσει στον διακομιστή και δοκιμάστε ξανά.",
   "server.connect.link.legacy":
-    "Αυτός ο κωδικός ζευγοποίησης είναι από παλαιότερη έκδοση του OpenCode. Ενημερώστε το OpenCode στον διακομιστή και εκτελέστε ξανά opencode pair.",
+    "Αυτός ο κωδικός ζευγοποίησης είναι από παλαιότερη έκδοση του Super Tia. Ενημερώστε το Super Tia στον διακομιστή και εκτελέστε ξανά supertia pair.",
   "server.connect.camera.native":
     "Αυτή η σελίδα δεν μπορεί να χρησιμοποιήσει την κάμερα μέσω HTTP. Επικολλήστε τον σύνδεσμο ζευγοποίησης παραπάνω.",
   "dialog.server.signedOut":
@@ -1123,14 +1119,6 @@ export const dict = {
   "session.tabs.closed.empty": "Δεν υπάρχουν πρόσφατα κλεισμένες συνεδρίες",
   "home.sessions.load.failed": "Δεν ήταν δυνατή η φόρτωση των συνεδριών",
   "home.sessions.load.timeout": "Ο διακομιστής άργησε πολύ να απαντήσει",
-  "tips.browse.title": "Ελέγξτε το πρόγραμμα περιήγησής σας",
-  "tips.browse.description":
-    "Αφήστε το OpenCode να εργάζεται στο πρόγραμμα περιήγησής σας με τις καρτέλες, τις συνδέσεις και τις επεκτάσεις σας.",
-  "tips.browse.install": "Εγκατάσταση",
-  "tips.hex.title": "Χρησιμοποιήστε τη φωνή σας",
-  "tips.hex.description":
-    "Το Hex σάς επιτρέπει να κρατάτε πατημένο ένα πλήκτρο και να λέτε τις προτροπές σας. Εκτελείται στον υπολογιστή σας και λειτουργεί σε κάθε εφαρμογή.",
-  "tips.hex.install": "Εγκατάσταση Hex",
   "session.tab.more": "Περισσότερα...",
   "session.tab.recentHint": "Κρατήστε πατημένο το {{key}} για τα πρόσφατα κλεισμένα",
   "session.tab.showMore": "Εμφάνιση περισσότερων",
@@ -1310,10 +1298,10 @@ export const dict = {
   "settings.plugins.part.server": "Διακομιστής",
   "settings.plugins.part.tui": "TUI",
   "settings.plugins.parts.note":
-    'Οι διακόπτες απενεργοποιούν μόνο το περιβάλλον επιφάνειας εργασίας ενός πρόσθετου. Προσθέστε "-<id>" στα plugins του καθολικού opencode.json για να απενεργοποιήσετε το τμήμα διακομιστή του, ή "-" και το ID του πρόσθετου TUI του στα plugins του cli.json για να απενεργοποιήσετε το τμήμα TUI του.',
+    'Οι διακόπτες απενεργοποιούν μόνο το περιβάλλον επιφάνειας εργασίας ενός πρόσθετου. Προσθέστε "-<id>" στα plugins του καθολικού supertia.json για να απενεργοποιήσετε το τμήμα διακομιστή του, ή "-" και το ID του πρόσθετου TUI του στα plugins του cli.json για να απενεργοποιήσετε το τμήμα TUI του.',
   "settings.about.copyVersionFailed": "Αποτυχία αντιγραφής έκδοσης",
   "settings.about.notices.title": "Σημειώσεις τρίτων",
-  "settings.about.notices.description": "Το OpenCode περιλαμβάνει το ακόλουθο λογισμικό ανοιχτού κώδικα.",
+  "settings.about.notices.description": "Το Super Tia περιλαμβάνει το ακόλουθο λογισμικό ανοιχτού κώδικα.",
   "settings.about.notices.license": "Κείμενο άδειας",
   "settings.about.notices.fonts.title": "Γραμματοσειρές στις προεπισκοπήσεις Office",
   "settings.about.notices.fonts.description":

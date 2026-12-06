@@ -11,6 +11,9 @@ export { popularProviders } from "./order"
 
 const emptyProviderCatalog: ProviderListResponse = { all: new Map(), connected: [], default: {} }
 
+/** The model services of opencode.ai: Super Tia does not offer them, so no screen lists them. */
+const OPENCODE_SERVICE_IDS = new Set(["opencode", "opencode-go"])
+
 const popularProviderSet = new Set(popularProviders)
 
 export function useProviders(directory: Accessor<string | undefined>) {
@@ -41,7 +44,15 @@ export function useProviders(directory: Accessor<string | undefined>) {
 
     if (!provider || !model) return emptyProviderCatalog
 
-    return normalizeProviderList(provider, model)
+    const listed = normalizeProviderList(provider, model)
+
+    // OpenCode's own services (the Console, Go and free-model subscriptions of opencode.ai) are not Super Tia's:
+    // no list offers them, so no link and no sign-in points there.
+    for (const id of OPENCODE_SERVICE_IDS) listed.all.delete(id)
+
+    listed.connected = listed.connected.filter((id) => !OPENCODE_SERVICE_IDS.has(id))
+
+    return listed
   })
 
   const ready = () => {

@@ -8,6 +8,7 @@ function setup(input?: {
   stallMs?: number
   headersTimeoutMs?: number
   setupHeadersTimeoutMs?: number
+  rpcHeadersTimeoutMs?: number
   prefix?: string
 }) {
   const pending: Array<{ url: string; signal: AbortSignal; resolve: () => void }> = []
@@ -20,6 +21,7 @@ function setup(input?: {
     stallMs: input?.stallMs,
     headersTimeoutMs: input?.headersTimeoutMs,
     setupHeadersTimeoutMs: input?.setupHeadersTimeoutMs,
+    rpcHeadersTimeoutMs: input?.rpcHeadersTimeoutMs,
     prefix: () => input?.prefix ?? "",
     now: () => clock,
     log: (message, data) => logs.push({ message, data }),
@@ -244,6 +246,24 @@ describe("createRequestQueue", () => {
     expect(input.pending[0]!.signal.aborted).toBe(false)
     input.pending[0]!.resolve()
     await expect(create).resolves.toBeInstanceOf(Response)
+    expect(input.queue.inflight()).toBe(0)
+  })
+
+  test("a plugin RPC call is given minutes while other requests keep the minute", async () => {
+    const input = setup({ limit: 4, slowLimit: 4, headersTimeoutMs: 10, rpcHeadersTimeoutMs: 200 })
+    const call = input.queue.fetch("http://server/api/rpc/opencode.supertia/tool", { method: "POST" })
+
+    const others = [
+      input.queue.fetch("http://server/api/session", { method: "POST" }),
+      input.queue.fetch("http://server/api/rpc", { method: "POST" }),
+    ]
+
+    const errors = await Promise.all(others.map((request) => request.catch((cause: unknown) => cause)))
+    expect(errors.map((error) => error instanceof DOMException && error.name)).toEqual(["TimeoutError", "TimeoutError"])
+    // Past the normal deadline the call is still on the wire: its method answers when its work is done.
+    expect(input.pending[0]!.signal.aborted).toBe(false)
+    input.pending[0]!.resolve()
+    await expect(call).resolves.toBeInstanceOf(Response)
     expect(input.queue.inflight()).toBe(0)
   })
 

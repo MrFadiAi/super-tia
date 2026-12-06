@@ -1,4 +1,4 @@
-import { createMemo, For, Match, Show, Switch, type Accessor, type JSX } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch, type Accessor, type JSX } from "solid-js"
 import { Option, Schema } from "effect"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { Collapsible } from "@opencode/ui/collapsible"
@@ -26,6 +26,12 @@ export interface BasicToolProps {
   /** Declare known content without constructing lazy JSX to test its presence. */
   hasContent?: boolean
   status?: string
+  /** When the pending call began — the part's time.created — so the elapsed counter measures the call, not the row's time on screen. */
+  started?: number
+  /** Completed-call markers beside the title: a truncation badge or a no-data note. Built by the caller via i18n. */
+  markers?: JSX.Element
+  /** Reassurance revealed beside the elapsed counter once the pending call passes a minute; composed via i18n by the caller. */
+  pendingHint?: string
   hideDetails?: boolean
   defaultOpen?: boolean
   open?: boolean
@@ -47,8 +53,12 @@ export interface BasicToolProps {
 }
 
 export function BasicTool(props: BasicToolProps) {
+  const i18n = useI18n()
   const pending = () => props.status === "streaming" || props.status === "running"
   const hasChildren = () => props.hasContent ?? (props.defer ? "children" in props : props.children)
+
+  const [now, setNow] = createSignal(Date.now())
+  const [pendingSince, setPendingSince] = createSignal<number>()
 
   const disclosure = createDisclosure({
     open: () => props.open,
@@ -64,11 +74,17 @@ export function BasicTool(props: BasicToolProps) {
 
   const open = disclosure.open
 
-  const triggerContent = createMemo(() => {
+  // The trigger prop is read once here: in Solid a JSX-valued prop rebuilds its element on every read, and callers
+  // count those constructions.
+  const triggerInfo = createMemo(() => {
     const value = props.trigger
 
-    return value instanceof Function ? value(open) : value
+    if (value instanceof Function) return { content: value(open), counted: true }
+
+    return { content: value, counted: isTriggerTitle(value) }
   })
+
+  const triggerContent = createMemo(() => triggerInfo().content)
 
   const triggerTitle = createMemo(() => {
     const value = triggerContent()
@@ -81,6 +97,60 @@ export function BasicTool(props: BasicToolProps) {
 
     return isTriggerTitle(value) ? undefined : value
   }
+
+  // Aggregate rows (context groups, thought runs, the task card) keep their own summaries, so the counter
+  // shows only on single-call rows: a structured title or a trigger function.
+  const counted = () => triggerInfo().counted
+
+  // Ticks while the row is pending, so it can show how long the call has been going.
+  createEffect(() => {
+    if (!counted() || !pending()) {
+      setPendingSince(undefined)
+
+      return
+    }
+
+    setPendingSince((previous) => previous ?? Date.now())
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    onCleanup(() => clearInterval(timer))
+  })
+
+  // Seconds since the pending call began. The counter formats it, and the hint reveals once it passes a minute.
+  const pendingSeconds = createMemo(() => {
+    if (!counted() || !pending()) return undefined
+
+    const started = props.started ?? pendingSince()
+
+    if (started === undefined) return undefined
+
+    return Math.max(0, Math.floor((now() - started) / 1000))
+  })
+
+  const elapsed = createMemo(() => {
+    const total = pendingSeconds()
+
+    if (total === undefined) return undefined
+
+    const numfmt = new Intl.NumberFormat(i18n.locale())
+    const pad = new Intl.NumberFormat(i18n.locale(), { minimumIntegerDigits: 2 })
+
+    if (total < 60) return i18n.t("ui.message.duration.seconds", { count: numfmt.format(total) })
+
+    if (total < 3600)
+      return i18n.t("ui.message.duration.minutesSeconds", {
+        minutes: numfmt.format(Math.floor(total / 60)),
+        seconds: pad.format(total % 60),
+      })
+
+    return i18n.t("ui.message.duration.hoursMinutes", {
+      hours: numfmt.format(Math.floor(total / 3600)),
+      minutes: pad.format(Math.floor(total / 60) % 60),
+    })
+  })
+
+  // The hint explains a wait that is long but alive; it reveals beside the counter once the call passes a minute.
+  const showHint = createMemo(() => (pendingSeconds() ?? 0) >= 60 && !!props.pendingHint)
 
   const trigger = () => (
     <div
@@ -145,6 +215,21 @@ export function BasicTool(props: BasicToolProps) {
             </Match>
             <Match when={true}>{triggerElement()}</Match>
           </Switch>
+          <Show when={elapsed()}>
+            {/* aria-hidden: the name of the row stays stable, and the shimmer title already says the call is pending. */}
+            <span data-slot="basic-tool-tool-elapsed" aria-hidden="true">
+              {elapsed()}
+            </span>
+            <Show when={showHint()}>
+              {/* aria-hidden like the counter: it explains the wait without changing what the row says it is. */}
+              <span data-slot="basic-tool-tool-hint" aria-hidden="true">
+                {props.pendingHint}
+              </span>
+            </Show>
+          </Show>
+          <Show when={props.markers}>
+            <span data-slot="basic-tool-tool-marker">{props.markers}</span>
+          </Show>
         </div>
       </div>
       <Show when={hasChildren() && !props.hideDetails && disclosure.canToggle()}>
@@ -246,6 +331,9 @@ export function GenericTool(props: {
   hideDetails?: boolean
   input?: GenericToolInput
   action?: JSX.Element
+  started?: number
+  markers?: JSX.Element
+  pendingHint?: string
 }) {
   const i18n = useI18n()
 
@@ -253,6 +341,7 @@ export function GenericTool(props: {
     <BasicTool
       icon="mcp"
       status={props.status}
+      started={props.started}
       trigger={{
         title: i18n.t("ui.basicTool.called", { tool: props.tool }),
         subtitle: label(props.input),
@@ -260,6 +349,8 @@ export function GenericTool(props: {
       }}
       hideDetails={props.hideDetails}
       action={props.action}
+      markers={props.markers}
+      pendingHint={props.pendingHint}
     />
   )
 }

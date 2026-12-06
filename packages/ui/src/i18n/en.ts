@@ -249,7 +249,7 @@ const source = {
   "ui.promptInput.uploading": "{{percent}}%",
   "ui.promptInput.label": "Prompt",
   "ui.promptInput.placeholder.shell": "Enter shell command…",
-  "ui.promptInput.placeholder.normal": "Ask anything, {{slash}} for commands, {{at}} for context…",
+  "ui.promptInput.placeholder.normal": "Ask about the project or describe a change, {{slash}} for commands, {{at}} for context…",
   "ui.promptInput.placeholder.followUp": "Add follow-up, {{slash}} for commands, {{at}} for context…",
   "ui.promptInput.add": "Add images and files",
   "ui.promptInput.attachments": "Images and files",
@@ -328,6 +328,9 @@ const source = {
   "ui.tool.other": "Tool",
 
   "ui.basicTool.called": "Called `{{tool}}`",
+  "ui.basicTool.truncated": "Truncated",
+  "ui.basicTool.noDataReturned": "No data returned",
+  "ui.basicTool.pendingHint": "TIA Portal reads can take minutes on loaded projects",
   "ui.toolErrorCard.failed": "Failed",
   "ui.toolErrorCard.copyError": "Copy error",
 

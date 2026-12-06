@@ -173,6 +173,7 @@ export const toolMetadata = Schema.decodeUnknownSync(
     shellID: optional(Schema.String),
     status: optional(Schema.String),
     interrupted: optional(Schema.Boolean),
+    truncated: optional(Schema.Boolean),
     notice: optional(Schema.String),
     count: optional(Schema.Finite),
     matches: optional(Schema.Finite),
@@ -1416,6 +1417,12 @@ export interface ToolProps {
   locked?: boolean
   /** Rendered beside the trigger rather than inside it, so it can be its own button. Shown on hover or focus. */
   action?: JSX.Element
+  /** When the call began (the tool part's time.ran ?? time.created), so a pending row can show for how long. */
+  started?: number
+  /** Completed-call markers beside the title: a truncation badge or a no-data note. Built by the caller via i18n. */
+  markers?: JSX.Element
+  /** Reassurance revealed beside the elapsed counter once a pending call passes a minute; composed via i18n by the caller. */
+  pendingHint?: string
 }
 
 type ToolComponent = Component<ToolProps>

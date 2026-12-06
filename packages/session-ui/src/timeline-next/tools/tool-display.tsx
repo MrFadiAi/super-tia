@@ -1,4 +1,5 @@
 import type { SessionMessageAssistantTool } from "@opencode/client/promise"
+import { Badge } from "@opencode/ui/badge"
 import { useI18n } from "@opencode/ui/context/i18n"
 import { createMemo, Match, Show, splitProps, Switch, type Component } from "solid-js"
 import { Dynamic } from "solid-js/web"
@@ -97,6 +98,36 @@ export function ToolDisplay(
       GenericTool,
   )
 
+  // Answer markers: the worker flagged the answer as truncated, or an answer row completed with nothing to show.
+  // Only the rows whose whole answer is the output text (MCP and unknown tools) speak for an empty one; rows that
+  // render diffs, images or answers elsewhere would turn every completed read or edit into a "no data" row.
+  const completed = () => toolProps.status === "completed"
+  const truncated = createMemo(() => toolMetadata(toolProps.metadata).truncated === true)
+
+  const answerRow = () => {
+    const component = render()
+
+    return component === McpTool || component === GenericTool
+  }
+
+  const noData = createMemo(() => completed() && answerRow() && (toolProps.output ?? "").trim().length === 0)
+
+  const markers = createMemo(() => {
+    if (!truncated() && !noData()) return undefined
+
+    return (
+      <>
+        {truncated() && <Badge data-slot="basic-tool-marker-badge">{i18n.t("ui.basicTool.truncated")}</Badge>}
+        {noData() && <span data-slot="basic-tool-marker-note">{i18n.t("ui.basicTool.noDataReturned")}</span>}
+      </>
+    )
+  })
+
+  // A tia-portal read legitimately runs minutes; the hint says so beside the elapsed counter once it passes a minute.
+  const pendingHint = createMemo(() =>
+    toolProps.tool.startsWith("tia-portal_") ? i18n.t("ui.basicTool.pendingHint") : undefined,
+  )
+
   const codeAction = () => {
     if (!local.flattenCodeMode) return undefined
 
@@ -115,7 +146,14 @@ export function ToolDisplay(
         <Switch>
           <Match when={stopped()}>
             {(stopped) => (
-              <Dynamic component={render()} {...toolProps} output={stopped().output} action={codeAction()} />
+              <Dynamic
+                component={render()}
+                {...toolProps}
+                output={stopped().output}
+                action={codeAction()}
+                markers={markers()}
+                pendingHint={pendingHint()}
+              />
             )}
           </Match>
           <Match when={toolProps.stopped}>
@@ -127,6 +165,8 @@ export function ToolDisplay(
               error={undefined}
               metadata={toolProps.tool === "shell" ? { ...toolProps.metadata, interrupted: true } : toolProps.metadata}
               action={codeAction()}
+              markers={markers()}
+              pendingHint={pendingHint()}
             />
           </Match>
           <Match when={error()}>
@@ -169,12 +209,24 @@ export function ToolDisplay(
           </Match>
           <Match when={repeat() && !ownsRepeat()}>
             <div data-slot="codemode-repeated-row">
-              <Dynamic component={render()} {...toolProps} action={codeAction()} />
+              <Dynamic
+                component={render()}
+                {...toolProps}
+                action={codeAction()}
+                markers={markers()}
+                pendingHint={pendingHint()}
+              />
               <RepeatBadge count={repeat()} />
             </div>
           </Match>
           <Match when={true}>
-            <Dynamic component={render()} {...toolProps} action={codeAction()} />
+            <Dynamic
+              component={render()}
+              {...toolProps}
+              action={codeAction()}
+              markers={markers()}
+              pendingHint={pendingHint()}
+            />
           </Match>
         </Switch>
         <ToolResultImages images={toolProps.images ?? []} onContentRendered={toolProps.onContentRendered} />

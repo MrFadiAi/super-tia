@@ -5,15 +5,18 @@ import { Button } from "@opencode/ui/button"
 import { DockPrompt } from "@opencode/session-ui/dock-prompt"
 import { Icon } from "@opencode/ui/icon"
 import { useLanguage } from "@/runtime/i18n/language"
+import type { PermissionDockDecision } from "./permission-machine"
 
 const decodeToolInput = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 
 const isString = Schema.is(Schema.String)
 
+type TiaContextRow = { readonly label: string | undefined; readonly value: string }
+
 export function SessionPermissionDock(props: {
   request: PermissionRequest
   responding: boolean
-  onDecide: (response: "once" | "always" | "reject") => void
+  onDecide: (response: PermissionDockDecision) => void
 }) {
   const language = useLanguage()
 
@@ -27,12 +30,51 @@ export function SessionPermissionDock(props: {
     return value
   }
 
+  const decodedInput = () => Option.getOrUndefined(decodeToolInput(props.request.metadata?.input))
+
   const input = () =>
-    Option.match(decodeToolInput(props.request.metadata?.input), {
-      onNone: () => [],
-      onSome: (value) =>
-        Object.entries(value).map(([key, item]) => `${key}: ${isString(item) ? item : JSON.stringify(item)}`),
-    })
+    Object.entries(decodedInput() ?? {}).map(([key, item]) => `${key}: ${isString(item) ? item : JSON.stringify(item)}`)
+
+  // Super Tia's worker tools (the TIA Portal MCP server and the merge roll-out) carry their target in a few known
+  // input fields: label those instead of the raw code dump. The raw list stays for every other shape, and secrets
+  // (safetyToken, password) and content blobs never reach these rows.
+  const contextRows = () => {
+    const action = props.request.action
+    const input = decodedInput()
+
+    if (!input || !(action.startsWith("tia") || action.startsWith("merge_"))) return undefined
+
+    const project = [input.projectPath, input.projectName, input.projectDirectory].filter(isString).at(0)
+    const devices = Array.isArray(input.plcDevices) ? input.plcDevices.filter(isString).join(", ") : undefined
+    const plc = [input.plcName, devices, input.deviceName].filter(isString).at(0)
+    const objects = [input.blockPath, input.screenName, input.typeName, input.groupPath].filter(isString).at(0)
+    const table = [input.tableName, input.name].filter(isString)
+    const objectValue = objects ?? (table.length > 0 ? table.join(" / ") : undefined)
+    const count = Array.isArray(input.operations) ? input.operations.length : 0
+
+    const operation =
+      input.confirm === true || input.yes === true
+        ? language.t("notification.permission.operation.apply")
+        : input.confirm === false || input.yes === false
+          ? language.t("notification.permission.operation.preview")
+          : isString(input.action) ? input.action : undefined
+
+    const rows: TiaContextRow[] = []
+
+    if (project) rows.push({ label: language.t("notification.permission.context.project"), value: project })
+
+    if (plc) rows.push({ label: language.t("notification.permission.context.plc"), value: plc })
+
+    if (objectValue || count > 0)
+      rows.push({
+        label: language.t("notification.permission.context.objects"),
+        value: objectValue ?? language.plural("notification.permission.context.operations", count),
+      })
+
+    if (operation) rows.push({ label: language.t("notification.permission.context.operation"), value: operation })
+
+    return rows.length > 0 ? rows : undefined
+  }
 
   return (
     <DockPrompt
@@ -62,6 +104,16 @@ export function SessionPermissionDock(props: {
                 {language.t("ui.permission.allowAlways")}
               </Button>
             </Show>
+            <Show when={props.request.metadata?.required !== true}>
+              <Button
+                variant="neutral"
+                size="normal"
+                onClick={() => props.onDecide("session")}
+                disabled={props.responding}
+              >
+                {language.t("ui.permission.allowSession")}
+              </Button>
+            </Show>
             <Button variant="submit" size="normal" onClick={() => props.onDecide("once")} disabled={props.responding}>
               {language.t("ui.permission.allowOnce")}
             </Button>
@@ -85,7 +137,26 @@ export function SessionPermissionDock(props: {
         )}
       </Show>
 
-      <Show when={input().length > 0}>
+      <Show when={contextRows()}>
+        {(rows) => (
+          <div data-slot="permission-row">
+            <span data-slot="permission-spacer" aria-hidden="true" />
+            {/* Scrolls rather than truncates: the user approves these arguments, so all of them must be reachable */}
+            <div data-slot="permission-input" data-scrollable>
+              <For each={rows()}>
+                {(row) => (
+                  <div class="flex items-baseline gap-2">
+                    <span class="text-13-regular text-text-weak shrink-0">{row.label}</span>
+                    <code class="text-text-base break-all">{row.value}</code>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        )}
+      </Show>
+
+      <Show when={!contextRows() && input().length > 0}>
         <div data-slot="permission-row">
           <span data-slot="permission-spacer" aria-hidden="true" />
           {/* Scrolls rather than truncates: the user approves these arguments, so all of them must be reachable */}

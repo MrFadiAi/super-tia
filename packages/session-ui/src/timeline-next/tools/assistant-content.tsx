@@ -72,6 +72,7 @@ export function AssistantContent(props: {
             output={currentToolOutput(tool())}
             images={currentToolImages(tool())}
             status={tool().state.status}
+            started={tool().time.ran ?? tool().time.created}
             error={currentToolError(tool())}
             stopped={toolStopped(tool())}
             defaultOpen={props.defaultOpen}

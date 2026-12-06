@@ -4,7 +4,7 @@ import type { ContextGroupPart } from "./tool-renderer"
 
 const webSearchProviderNames = new Map([
   ["tinyfish", "TinyFish"],
-  ["opencode", "OpenCode"],
+  ["opencode", "Super Tia"],
 ])
 
 export function webSearchProviderLabel(provider: string | undefined, i18n: UiI18n) {

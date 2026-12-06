@@ -24,6 +24,11 @@ const requestHeadersTimeoutMs = 60_000
 // kills the script midway and leaves a registered but half-initialised worktree behind.
 const setupRequestHeadersTimeoutMs = 10 * 60_000
 
+// A plugin's RPC method answers when its work is done, and Super Tia's work is TIA Portal's: a download to a
+// PLC or a reading of a project takes minutes, and the method keeps the slot until it returns. Cutting the request
+// off would leave the app showing a failure while the worker goes on writing to the PLC.
+const rpcRequestHeadersTimeoutMs = 10 * 60_000
+
 export function createRequestQueue(input: {
   fetch: typeof globalThis.fetch
   /** The server URL's path, such as `/opencode`, when the server sits under a prefix. */
@@ -33,6 +38,7 @@ export function createRequestQueue(input: {
   stallMs?: number
   headersTimeoutMs?: number
   setupHeadersTimeoutMs?: number
+  rpcHeadersTimeoutMs?: number
   log?: (message: string, data: RequestStallSnapshot) => void
   now?: () => number
 }) {
@@ -44,6 +50,7 @@ export function createRequestQueue(input: {
 
   const headersTimeoutMs = input.headersTimeoutMs ?? requestHeadersTimeoutMs
   const setupHeadersTimeoutMs = input.setupHeadersTimeoutMs ?? setupRequestHeadersTimeoutMs
+  const rpcHeadersTimeoutMs = input.rpcHeadersTimeoutMs ?? rpcRequestHeadersTimeoutMs
   // Call the browser fetch unbound; `input.fetch(...)` would make `this` the options object.
   const base = input.fetch
   const now = input.now ?? Date.now
@@ -141,7 +148,7 @@ export function createRequestQueue(input: {
 
       const timer = setTimeout(
         () => controller.abort(new DOMException("Timed out waiting for the server to respond", "TimeoutError")),
-        kind.setup ? setupHeadersTimeoutMs : headersTimeoutMs,
+        kind.setup ? setupHeadersTimeoutMs : kind.rpc ? rpcHeadersTimeoutMs : headersTimeoutMs,
       )
 
       return base(new Request(request, { signal: controller.signal })).finally(() => {

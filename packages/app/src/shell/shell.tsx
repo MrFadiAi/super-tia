@@ -8,7 +8,6 @@ import { prefersReducedMotion } from "@opencode/ui/motion"
 import { Titlebar } from "@/shell/titlebar/titlebar"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ToastRegion } from "@/shell/notifications/toast"
-import { createTipToasts } from "@/tips/model"
 import { useDeepLinks } from "@/shell/deep-links/deep-links"
 import { UploadToastHost } from "@/composer/attachments/uploads"
 import { useSettingsSurface } from "@/settings/surface"
@@ -93,7 +92,7 @@ function SettingsWindowShell(props: ParentProps) {
         "--shell-bottom-inset": "8px",
       }}
     >
-      <Title>{`${language.t("sidebar.settings")} · OpenCode`}</Title>
+      <Title>{`${language.t("sidebar.settings")} · Super Tia`}</Title>
       <Show when={customTitlebar()}>
         <header
           data-slot="settings-window-titlebar"
@@ -137,7 +136,6 @@ function MainShell(props: ParentProps) {
   const dialog = useDialog()
   const mobile = createMediaQuery("(max-width: 767px)")
 
-  createTipToasts()
 
   useDeepLinks()
 

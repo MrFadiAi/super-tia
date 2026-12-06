@@ -70,6 +70,8 @@ export type NavigationListProps = NavigationRowActions & {
   filter?: JSX.Element
   /** The shell's own sidebar buttons (All sessions, Automations, Settings), after New session. */
   actions?: JSX.Element
+  /** A built-in plugin's own section, under the actions and above the sessions. */
+  section?: JSX.Element
   /** Under the actions, such as an inline search field. */
   search?: JSX.Element
 } & NavigationGroupActions
@@ -302,6 +304,7 @@ export function NavigationList(props: NavigationListProps) {
           />
         </div>
         {props.actions}
+        {props.section}
         <Show when={props.filter}>
           <div class="absolute end-0 bottom-0 flex h-7 items-center pe-0.5">{props.filter}</div>
         </Show>

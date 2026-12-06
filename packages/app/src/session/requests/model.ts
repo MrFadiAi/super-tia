@@ -29,11 +29,12 @@ import {
   isPermissionResponding,
   PERMISSION_REPLIED_LIMIT,
   transitionPermissionReply,
-  type PermissionDecision,
+  type PermissionDockDecision,
   type PermissionReplyEffect,
   type PermissionReplyEvent,
   type PermissionReplyState,
 } from "./permission-machine"
+import { createSessionScopeApprovals } from "./session-scope"
 
 export function createSessionRequestModel() {
   const params = useParams()
@@ -140,6 +141,14 @@ export function createSessionRequestModel() {
     return data.session.form.list("global", ref)?.find((item) => item.metadata?.kind === "mcp-elicitation")
   })
 
+  // "Allow for this session" approvals: auto-answers this view's later matching requests without the dock.
+  const sessionScope = createSessionScopeApprovals({
+    sdk: serverSDK,
+    data,
+    sessionID: () => params.id,
+    manual: (requestID) => isPermissionResponding(replyState(requestID)),
+  })
+
   const permissionRequest = createMemo((): PermissionRequest | undefined => {
     const id = params.id
 
@@ -153,7 +162,8 @@ export function createSessionRequestModel() {
       id,
       (item) =>
         needsUser(autoApprove.state(item.id), enabled && item.metadata?.required !== true) &&
-        !isPermissionReplied(replyState(item.id)),
+        !isPermissionReplied(replyState(item.id)) &&
+        !sessionScope.hidden(item),
     )
   })
 
@@ -258,10 +268,23 @@ export function createSessionRequestModel() {
     return !!id && isPermissionResponding(replyState(id))
   })
 
-  const decide = (decision: PermissionDecision) => {
+  const decide = (decision: PermissionDockDecision) => {
     const perm = permissionRequest()
 
     if (!perm) return
+
+    if (decision === "session") {
+      sessionScope.grant(perm.sessionID, perm.action)
+      showToast({
+        title: language.t("toast.permission.session.title"),
+        description: language.t("toast.permission.session.description", { action: perm.action }),
+      })
+
+      dispatch(perm.id, { type: "decide", sessionID: perm.sessionID, decision: "once" })
+
+      return
+    }
+
     dispatch(perm.id, { type: "decide", sessionID: perm.sessionID, decision })
   }
 

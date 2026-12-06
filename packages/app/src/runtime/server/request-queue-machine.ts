@@ -91,7 +91,7 @@ export type RequestQueueTransition = {
 
 export type RequestClassification =
   | { readonly bypass: true }
-  | { readonly bypass: false; readonly slow: boolean; readonly setup: boolean; readonly priority: RequestPriority }
+  | { readonly bypass: false; readonly slow: boolean; readonly setup: boolean; readonly rpc: boolean; readonly priority: RequestPriority }
 
 const none: readonly RequestQueueEffect[] = []
 
@@ -169,6 +169,8 @@ export function classifyRequest(method: string, url: URL, prefix = ""): RequestC
     bypass: false,
     slow: slowRequestPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)),
     setup: method === "POST" && pathname === "/api/worktree",
+    // A plugin's RPC method answers when its work is done: Super Tia's write to a PLC takes minutes.
+    rpc: pathname.startsWith("/api/rpc/"),
     priority: method !== "GET" ? 2 : pathname === "/api/session" || initialMessages ? 1 : 0,
   }
 }
