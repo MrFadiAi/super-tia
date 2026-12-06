@@ -18,6 +18,7 @@ import {
   errorSoundPath,
   subagentDoneSoundPath,
 } from "#attention-sounds"
+import { Brand } from "@opencode/brand/brand"
 
 type FocusState = "unknown" | "focused" | "blurred"
 
@@ -32,7 +33,7 @@ type AttentionHost = Attention & {
   dispose(): void
 }
 
-const DEFAULT_TITLE = "OpenCode"
+const DEFAULT_TITLE = Brand.name
 const TITLE_LIMIT = 80
 const MESSAGE_LIMIT = 240
 const BUILTIN_SOUNDS: Record<AttentionSoundName, string> = {

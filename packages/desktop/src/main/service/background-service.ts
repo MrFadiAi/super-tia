@@ -1,3 +1,4 @@
+import { Brand } from "@opencode/brand/brand"
 import { app } from "electron"
 import type { Endpoint } from "@opencode/client/service"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
@@ -77,8 +78,8 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
   const runFork = Effect.runForkWith(yield* Effect.context<FileSystem.FileSystem | Path.Path>())
   const setup = yield* prepare(mode)
 
-  const run = (version = setup.version) =>
-    setup.client.Service.ensure({
+  const run = (version = setup.version) => {
+    const options: Parameters<typeof setup.client.Service.ensure>[0] = {
       file: setup.file,
       version,
       // A fixed port makes a second contender fail to bind and back off; port 0 never collides, so two
@@ -91,7 +92,11 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
       ],
       onStart: (reason, previousVersion) =>
         runFork(Effect.logInfo("v2 CLI background service starting", { reason, previousVersion })),
-    })
+    }
+
+    // The service runs a staged copy of the command line program, without the worker of TIA Portal next to it.
+    return setup.client.Service.ensure(setup.env ? { ...options, env: setup.env } : options)
+  }
 
   const service = yield* Effect.tryPromise(() =>
     run().catch((error) => {
@@ -143,7 +148,12 @@ const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: Backgrou
 
   const file = serviceFile(path, reuse)
 
-  return { cli, client, file, isolated, version }
+  // Super Tia's worker of TIA Portal travels with the packaged app in its resources; the service would not find
+  // it next to the staged copy of its program, so the app names the folder. A source checkout finds its own worker.
+  const env =
+    app.isPackaged && process.platform === "win32" ? { SUPERTIA_WORKER_FOLDER: path.join(process.resourcesPath, "worker") } : undefined
+
+  return { cli, client, file, isolated, version, env }
 })
 
 function serviceFile(path: Path.Path, reuse: boolean) {
@@ -152,7 +162,7 @@ function serviceFile(path: Path.Path, reuse: boolean) {
   return process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
     ? path.join(
         process.env.XDG_STATE_HOME ?? path.join(app.getPath("home"), ".local", "state"),
-        "opencode",
+        Brand.id,
         "service-local.json",
       )
     : undefined

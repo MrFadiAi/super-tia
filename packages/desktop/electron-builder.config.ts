@@ -3,19 +3,13 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { Arch, type Configuration } from "electron-builder"
+import { Brand } from "@opencode/brand/brand"
 import { NativeArch } from "../../script/native-arch"
 import { DESKTOP_NATIVE_ENGLISH } from "@opencode/app/i18n/desktop-native"
 import { CLI_BINARIES, getCurrentCli, nodePtyPackage } from "./script/utils"
 import { previewBinding, verifyPreviewBinding } from "./script/preview-binding"
 
 const packageDir = path.dirname(fileURLToPath(import.meta.url))
-
-// The Electron 42 packaging update briefly installed Linux launchers/icons under
-// "opencode-desktop". Keep that hidden desktop entry around so existing GNOME/KDE
-// pins still resolve after the canonical app id changes back to ai.opencode.desktop.
-const legacyDesktopEntry = path.join(packageDir, "resources", "linux", "opencode-desktop.desktop")
-
-const legacyDesktopEntryFpm = `${legacyDesktopEntry}=/usr/share/applications/opencode-desktop.desktop`
 
 // rpmbuild adds /usr/lib/.build-id links for every ELF file. The bundled Electron
 // binaries are byte-identical across apps on the same Electron version, so those
@@ -42,9 +36,9 @@ function resolveChannel() {
 }
 
 const APP_IDS = {
-  dev: "ai.opencode.desktop.dev",
-  beta: "ai.opencode.desktop.beta",
-  prod: "ai.opencode.desktop",
+  dev: `${Brand.appId}.dev`,
+  beta: `${Brand.appId}.beta`,
+  prod: Brand.appId,
 } as const
 
 // libappimage (used by AppImageLauncher) resolves the .desktop entry inside an
@@ -66,7 +60,8 @@ const getBase = (appId: string): Configuration => {
   const desktopName = `${appId}.desktop`
 
   return {
-    artifactName: "opencode-desktop-${os}-${arch}.${ext}",
+    // electron-builder fills ${os}, ${arch} and ${ext} itself; the version is Super Tia's.
+    artifactName: `SuperTia-Setup-${process.env.OPENCODE_VERSION ?? "dev"}` + "-${os}-${arch}.${ext}",
     directories: {
       output: "dist",
       buildResources: "resources",
@@ -83,7 +78,7 @@ const getBase = (appId: string): Configuration => {
     files: [
       "out/**/*",
       "resources/**/*",
-      "!resources/opencode-cli*",
+      "!resources/supertia-cli*",
       `!**/node_modules/@yuuang/ffi-rs-!(${binding}){,/**/*}`,
       // Keep only the target platform's node-pty prebuild when cross-packaging with --cpu=*.
       ...CLI_BINARIES.filter((item) => item.os !== target.os || item.cpu !== target.cpu).map(
@@ -109,7 +104,7 @@ const getBase = (appId: string): Configuration => {
       {
         from: "resources/",
         to: "",
-        filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"],
+        filter: ["supertia-cli", "supertia-cli.exe", "supertia-cli.version", "worker/**/*"],
       },
     ],
     // Electron stores cookies in plain text by default. The browser pane keeps sign-ins, so encrypt them with the OS
@@ -138,13 +133,17 @@ const getBase = (appId: string): Configuration => {
       if (arch !== target.cpu) throw new Error(`Packaging ${arch} Electron with the ${target.target} CLI`)
       const resources = context.packager.getResourcesDir(context.appOutDir)
       await verifyPreviewBinding(resources, context.electronPlatformName, arch)
-      const cli = path.join(resources, context.electronPlatformName === "win32" ? "opencode-cli.exe" : "opencode-cli")
+
+      const cli = path.join(
+        resources,
+        context.electronPlatformName === "win32" ? "supertia-cli.exe" : "supertia-cli",
+      )
 
       const file = await stat(cli)
 
       if (!file.isFile() || file.size === 0) throw new Error(`Bundled CLI must be a non-empty file: ${cli}`)
       await NativeArch.verify(cli, arch)
-      const version = path.join(path.dirname(cli), "opencode-cli.version")
+      const version = path.join(path.dirname(cli), "supertia-cli.version")
 
       if ((await stat(version)).size === 0) throw new Error(`Bundled CLI version must be a non-empty file: ${version}`)
 
@@ -197,8 +196,8 @@ const getBase = (appId: string): Configuration => {
       target: ["dmg", "zip"],
     },
     protocols: {
-      name: "OpenCode",
-      schemes: ["opencode"],
+      name: Brand.name,
+      schemes: [Brand.cli],
     },
     win: {
       icon: `resources/icons/icon.ico`,
@@ -237,65 +236,36 @@ export function getConfig() {
   const appId = APP_IDS[channel]
   const base = getBase(appId)
 
-  switch (channel) {
-    case "dev": {
-      return {
-        ...base,
-        appId,
-        productName: "OpenCode Dev",
-        publish: {
-          provider: "generic",
-          url: "https://opencode.ai/update/api/dev/desktop/opencode/",
-          channel: "latest",
-        },
-        deb: { fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
-        rpm: {
-          packageName: "opencode-dev",
-          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
-        },
-      }
-    }
+  const names = {
+    dev: { productName: `${Brand.name} Dev`, packageName: `${Brand.id}-dev` },
+    beta: { productName: `${Brand.name} Beta`, packageName: `${Brand.id}-beta` },
+    prod: { productName: Brand.name, packageName: Brand.id },
+  } as const
 
-    case "beta": {
-      return {
-        ...base,
-        appId,
-        productName: "OpenCode Beta",
-        protocols: { name: "OpenCode Beta", schemes: ["opencode"] },
-        publish: {
-          provider: "generic",
-          url: "https://opencode.ai/update/api/beta/desktop/opencode/",
-          channel: "latest",
-        },
-        deb: { fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
-        rpm: {
-          packageName: "opencode-beta",
-          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
-        },
-      }
-    }
+  const product = names[channel]
 
-    case "prod": {
-      return {
-        ...base,
-        appId,
-        productName: "OpenCode",
-        protocols: { name: "OpenCode", schemes: ["opencode"] },
-        // An Icon Composer package compiles to Assets.car, which macOS 26 and later draw the app icon from
-        // (Dock, Finder, system dialogs and the system icon styles). Older macOS keeps using the ICNS.
-        mac: { ...base.mac, icon: "resources/icons/icon.icon" },
-        // The DMG volume icon would otherwise use the same actool-generated ICNS.
-        dmg: { icon: "resources/icons/icon.icns" },
-        publish: {
-          provider: "generic",
-          url: "https://opencode.ai/update/api/latest/desktop/opencode/",
-          channel: "latest",
-        },
-        deb: { fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },
-        rpm: { packageName: "opencode", fpm: [rpmNoBuildIdLinksFpm, metainfoFpm(appId), legacyDesktopEntryFpm] },
-      }
-    }
+  const config = {
+    ...base,
+    appId,
+    productName: product.productName,
+    // No `publish`: Super Tia does not update itself (docs/supertia/PLAN.md, P1.9).
+    deb: {
+      fpm: [...(channel === "prod" ? [] : previewCompressionFpm("deb")), metainfoFpm(appId)],
+    },
+    rpm: {
+      packageName: product.packageName,
+      fpm: [rpmNoBuildIdLinksFpm, ...(channel === "prod" ? [] : previewCompressionFpm("rpm")), metainfoFpm(appId)],
+    },
   }
+
+  if (channel !== "prod") return config
+  // An Icon Composer package compiles to Assets.car, which macOS 26 and later draw the app icon from
+  // (Dock, Finder, system dialogs and the system icon styles). Older macOS keeps using the ICNS.
+  config.mac = { ...base.mac, icon: "resources/icons/icon.icon" }
+  // The DMG volume icon would otherwise use the same actool-generated ICNS.
+  config.dmg = { icon: "resources/icons/icon.icns" }
+
+  return config
 }
 
 export default getConfig()

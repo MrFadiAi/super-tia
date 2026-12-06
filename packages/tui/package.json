@@ -50,6 +50,7 @@
   },
   "dependencies": {
     "@opencode/client": "workspace:*",
+    "@opencode/brand": "workspace:*",
     "@opencode/core": "workspace:*",
     "@opencode/latex": "workspace:*",
     "@opencode/merman": "workspace:*",

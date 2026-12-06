@@ -9,6 +9,7 @@ import { Keymap } from "../context/keymap"
 import { useSessionTerminals } from "../context/session-terminals"
 import { useTheme, useThemes } from "../context/theme"
 import { errorMessage } from "../util/error"
+import { Brand } from "@opencode/brand/brand"
 
 declare module "@opentui/solid" {
   interface OpenTUIComponents {
@@ -235,7 +236,7 @@ export function TerminalPane(props: {
       }
       if (message.type !== "attached") return
       if (message.inputProtocol !== 1) {
-        setFailure("Persistent terminal server is out of date; restart OpenCode")
+        setFailure(`Persistent terminal server is out of date; restart ${Brand.name}`)
         next.close()
         return
       }

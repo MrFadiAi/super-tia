@@ -1,9 +1,7 @@
-import { chmod, copyFile, mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { chmod, copyFile, cp, rm, stat } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { Option, Schema } from "effect"
-
-const CLI_VERSION = "dev"
+import { Brand } from "@opencode/brand/brand"
 
 const Manifest = Schema.fromJsonString(Schema.Struct({ version: Schema.NonEmptyString }))
 
@@ -83,22 +81,13 @@ export function nodePtyPackage(target?: string) {
   return `@lydell/node-pty-${cli.os}-${cli.cpu}`
 }
 
-export async function downloadCliToResources(version = CLI_VERSION, dest = windowsify("resources/opencode-cli")) {
-  const { $ } = await import("bun")
-  const cli = getCurrentCli()
-  const directory = await mkdtemp(join(tmpdir(), "opencode-cli-"))
-
-  try {
-    await $`bun install --no-save --cwd ${directory} ${`${cli.package}@${version}`} ${`--os=${cli.os}`} ${`--cpu=${cli.cpu}`}`
-    await copyCliToResources(join(directory, "node_modules", cli.package), dest)
-  } finally {
-    await rm(directory, { recursive: true, force: true })
-  }
-
-  console.log(`Copied ${cli.package}@${version} to ${dest}`)
+// Super Tia bundles only its own build of the CLI. The published OpenCode packages are another product,
+// so there is nothing to download: build the CLI first (`bun run build` in packages/cli).
+export async function downloadCliToResources(): Promise<never> {
+  throw new Error("Super Tia bundles its own CLI. Build it first: bun run build in packages/cli.")
 }
 
-export async function copyBuiltCliToResources(root: string, dest = windowsify("resources/opencode-cli")) {
+export async function copyBuiltCliToResources(root: string, dest = windowsify("resources/supertia-cli")) {
   const cli = getCurrentCli()
   const directory = cli.package.replace("@opencode/", "")
   await copyCliToResources(join(root, directory), dest)
@@ -109,7 +98,7 @@ export async function copyBuiltCliToResources(root: string, dest = windowsify("r
 // 200 MB binary on first launch.
 async function copyCliToResources(pkg: string, dest: string) {
   const cli = getCurrentCli()
-  await copyFile(join(pkg, "bin", cli.os === "win32" ? "opencode.exe" : "opencode"), dest)
+  await copyFile(join(pkg, "bin", cli.os === "win32" ? `${Brand.cli}.exe` : Brand.cli), dest)
   await prepareCli(dest)
 
   const manifest = Option.getOrUndefined(
@@ -121,7 +110,59 @@ async function copyCliToResources(pkg: string, dest: string) {
 }
 
 export function versionFile(cli: string) {
-  return join(dirname(cli), "opencode-cli.version")
+  return join(dirname(cli), "supertia-cli.version")
+}
+
+/** The program of the worker host. */
+export const SERVER = "SuperTia.McpServer.exe"
+
+/**
+ * The worker of TIA Portal as it was built for the installer: `worker/publish/win-<cpu>` of the repository when it
+ * was published (worker\scripts\publish.ps1: a host with the .NET runtime inside, so the computer of the user
+ * needs none), else the ordinary build `worker/bin/Release`.
+ */
+export async function builtWorker(root: string, cpu: "x64" | "arm64" = "x64") {
+  const published = join(root, "worker", "publish", cpu === "arm64" ? "win-arm64" : "win-x64")
+
+  return (await fileExists(join(published, SERVER))) ? published : join(root, "worker", "bin", "Release")
+}
+
+/** Whether a file is there. This module also runs under Node (it builds the Electron configuration), where
+ * `fs/promises` has no `exists`. */
+export function fileExists(file: string) {
+  return stat(file).then(
+    (info) => info.isFile(),
+    () => false,
+  )
+}
+
+/** What never ships of the worker folder: TIA Portal's own DLLs come from the installed TIA Portal, and nobody debugs the shipped worker. */
+export function isShippedWorkerFile(file: string) {
+  return !/Siemens\.Engineering/i.test(file) && !/\.pdb$/i.test(file)
+}
+
+/**
+ * Puts Super Tia's TIA Portal worker next to the bundled CLI: resources/worker, where the packaged app finds it
+ * (electron-builder copies it into the app's resources) and the CLI looks for it, beside its program. The worker
+ * must be built first.
+ */
+export async function copyWorkerToResources(root: string, dest = "resources/worker", cpu: "x64" | "arm64" = "x64") {
+  const source = await builtWorker(root, cpu)
+
+  const required = [
+    SERVER,
+    "SuperTia.Worker.exe",
+    join("v16", "SuperTia.Openness.dll"),
+    join("v18", "SuperTia.Openness.dll"),
+    join("v21", "SuperTia.Openness.dll"),
+  ]
+
+  for (const file of required) {
+    if (!(await fileExists(join(source, file)))) throw new Error(`The TIA Portal worker was not built: ${join(source, file)} is missing (dotnet build worker/SuperTia.Worker.sln -c Release)`)
+  }
+
+  await rm(dest, { recursive: true, force: true })
+  await cp(source, dest, { recursive: true, filter: isShippedWorkerFile })
 }
 
 async function prepareCli(dest: string) {

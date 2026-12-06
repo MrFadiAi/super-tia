@@ -16,8 +16,9 @@ export function componentConfig(directory: string) {
     reporter: [["html", { outputFolder: `${directory}/component-tests/playwright-report`, open: "never" }], ["line"]],
     webServer: {
       // Vite runs on Node: Bun 1.4.2's node:http crashes the server with an uncaught "write after end" when a browser
-      // abandons pipelined requests (oven-sh/bun#40350, fixed in Bun 1.4.3).
-      command: `bun run --cwd ${directory}/../lab dev --port ${port} --strictPort`,
+      // abandons pipelined requests (oven-sh/bun#40350, fixed in Bun 1.4.3). The path is quoted: a checkout under a
+      // folder with a space in its name would be cut in two by the shell.
+      command: `bun run --cwd "${directory}/../lab" dev --port ${port} --strictPort`,
       url: baseURL,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

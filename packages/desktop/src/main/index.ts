@@ -1,4 +1,6 @@
-// Imported first so its evaluation stamps the moment Electron handed control to this module.
+// First, so that SUPERTIA_* variables are in place before any module reads an OPENCODE_* one.
+import "@opencode/brand/env-alias"
+// Imported next so its evaluation stamps the moment Electron handed control to this module.
 import { marks } from "./lifecycle/marks"
 import { app } from "electron"
 import { acquireApplicationLock, configureApplication } from "./lifecycle/configure"

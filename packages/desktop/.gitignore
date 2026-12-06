@@ -24,6 +24,8 @@ dist-ssr
 *.sw?
 out/
 
-resources/opencode-cli*
+# The bundled command line program and Super Tia's worker, copied here by the build.
+resources/supertia-cli*
+resources/worker/
 resources/icons
 resources/*.metainfo.xml

@@ -1,13 +1,14 @@
 import type { ProgramStatus, ProgramStatusKind } from "@opentui/core"
 import { createHash } from "node:crypto"
 import { createEffect, onCleanup } from "solid-js"
+import { Brand } from "@opencode/brand/brand"
 
 export type PendingSession = { id: string; title?: string } & (
   | { state: "blocked"; kind: ProgramStatusKind; message?: string }
   | { state: "working" }
 )
 
-const APP = "opencode"
+const APP = Brand.id
 const ROOT = ""
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
