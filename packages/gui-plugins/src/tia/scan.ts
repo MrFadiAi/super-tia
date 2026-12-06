@@ -1,0 +1,71 @@
+import type { OpenProject, ProjectStatus } from "./api"
+
+/** What the picker knows of one TIA Portal version after its scan call. */
+export type VersionScan = {
+  version: number
+  /** The scan's project entry of the version; undefined when nothing is open (or not running). */
+  entry?: OpenProject
+  /** What get_project_status read for a version whose scan carried no project name. */
+  status?: ProjectStatus
+  /** The call's failure, as one line, for a version whose scan call failed. */
+  error?: string
+  /** True when the call failed because the server's Super Tia plugin was still loading. */
+  unloaded?: boolean
+}
+
+/** The picker's card of one TIA Portal version. */
+export type Card = {
+  version: number
+  displayName: string
+  plcs: { device: string; software: string }[]
+  others: string[]
+  error?: string
+  status?: ProjectStatus
+  needsApproval?: boolean
+}
+
+/**
+ * The TIA Portal versions to scan, from what get_tia_version names as installed: their major numbers, each
+ * once, in order. undefined when the answer names none (an older worker, or the answer is an error text).
+ */
+export function versionsOf(answer: { installedVersions?: readonly { majorVersion?: number }[] } | undefined): number[] | undefined {
+  const listed = answer?.installedVersions ?? []
+  const versions = listed.flatMap((item) => (item.majorVersion == null ? [] : [item.majorVersion]))
+
+  return versions.length > 0 ? [...new Set(versions)].sort((left, right) => left - right) : undefined
+}
+
+/** The card of one version's scan: the project, its devices, and the status read where the scan gave none. */
+export function cardOf(scan: VersionScan): Card {
+  const card: Card = {
+    version: scan.version,
+    displayName: scan.entry?.displayName ?? `TIA Portal V${scan.version}`,
+    plcs: (scan.entry?.plcDevices ?? []).map((plc) => ({ device: plc.deviceName, software: plc.softwareName })),
+    others: (scan.entry?.deviceNames ?? []).filter((name) => !(scan.entry?.plcDevices ?? []).some((plc) => plc.deviceName === name)),
+  }
+
+  if (scan.error) card.error = scan.error
+
+  if (scan.entry?.error) card.error = scan.entry.error
+
+  if (scan.entry?.needsApproval) card.needsApproval = true
+
+  const open: Partial<OpenProject> = scan.entry ?? {}
+
+  if (open.projectName) card.status = { ...card.status, name: open.projectName }
+
+  if (open.projectPath) card.status = { ...card.status, path: open.projectPath }
+
+  if (open.isModified !== undefined) card.status = { ...card.status, isModified: open.isModified }
+
+  if (scan.status) card.status = { ...card.status, ...scan.status }
+
+  return card
+}
+
+/** The picker's cards with the version's card replaced (removed when the card is undefined), in version order. */
+export function upsert(cards: Card[] | undefined, card: Card | undefined, version: number): Card[] {
+  const rest = (cards ?? []).filter((item) => item.version !== version)
+
+  return card ? [...rest, card].sort((left, right) => left.version - right.version) : rest
+}

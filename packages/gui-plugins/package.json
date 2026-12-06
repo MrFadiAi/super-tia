@@ -26,6 +26,7 @@
     "@kobalte/core": "catalog:",
     "@opencode/client": "workspace:*",
     "@opencode/plugin": "workspace:*",
+    "@opencode/brand": "workspace:*",
     "@opencode/plugin-browser": "workspace:*",
     "@opencode/schema": "workspace:*",
     "@opencode/session-ui": "workspace:*",

@@ -1,0 +1,1120 @@
+import { createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { createKeyed, createLatest, usePlugin, type MountedSession } from "@opencode/plugin/gui"
+import { type Args, message } from "./api"
+import type definition from "./index"
+import { Failed } from "./parts"
+import { caller, read } from "./state"
+
+/** The question the engine asks before a copy or an undo. */
+type Confirmation = { title: string; text?: string; yesButton?: string; noButton?: string }
+
+/** One PLC that may be the one with the change. */
+type Candidate = {
+  plc: string
+  device?: string
+  differingObjects?: number
+  others?: number
+  lastModified?: string
+  notCompiled?: number
+  objects?: string[]
+  canBeSource?: boolean
+  cannotBeSource?: boolean
+}
+
+/** One object of the review: what changes, and whether it is ticked to be copied. */
+type ObjectRow = {
+  name: string
+  what?: string
+  newOn?: string[]
+  replacedOn?: string[]
+  changes?: string[]
+  valueChanges?: string[]
+  same?: boolean
+  sameBecause?: string
+  ticked: boolean
+  alwaysLeftOut?: boolean
+  identityRisk?: boolean
+}
+
+/** One PLC of the group in the review: ticked to get the copy, with what it would mean. */
+type Target = {
+  plc: string
+  device?: string
+  ticked: boolean
+  canTick?: boolean
+  operations?: number
+  ownVersion?: string[]
+  laterVersion?: string[]
+  problems?: string[]
+  problemObjects?: string[]
+  commonProblem?: boolean
+  notCompiled?: number
+}
+
+type HistoryRecord = {
+  planId: string
+  createdUtc: string
+  sourcePlc?: string
+  targets?: string[]
+  state?: string
+  interrupted?: boolean
+  wasRolledBack?: boolean
+  canRollback?: boolean
+  plcs: { plc: string; operations?: number; syncedUtc?: string; rolledBackUtc?: string; canRollback?: boolean }[]
+}
+
+type GridRow = {
+  name: string
+  what?: string
+  protected?: boolean
+  differs?: boolean
+  ownVersionOnEveryPlc?: boolean
+  cells: { kind?: "Common" | "Other" | "Newest" | "Missing" | "Unreadable"; number?: number; modified?: string; reason?: string }[]
+  versions?: { number: number; plcs: string[]; modifiedLatest?: string; newest?: boolean }[]
+}
+
+/** The screen of the roll-out window as the engine sends it: what every screen has, and of each screen its own. */
+type Screen = {
+  state: string
+  busy?: string
+  /** The job the screen waits for, while one goes on. */
+  jobStarted?: { id?: string } | null
+  /** True once the project TIA Portal has open was found. */
+  projectOpen?: boolean
+  isBusy?: boolean
+  notice?: string
+  error?: string
+  waitHint?: string
+  settingsNeeded?: boolean
+  settingsText?: string
+  readRefusal?: string | null
+  canShowGrid?: boolean
+  canGoBack?: boolean
+  copyKind?: string
+  groupName?: string
+  candidates?: Candidate[]
+  source?: { plc: string }
+  groupPlcs?: string[]
+  reading?: { plc?: string; done?: number; total?: number }
+  readingDone?: string[]
+  objects?: ObjectRow[]
+  targetRows?: Target[]
+  targetCount?: number
+  needsValueCheck?: boolean
+  valueChecked?: boolean
+  copyRefusal?: string | null
+  canCopy?: boolean
+  minorityText?: string
+  behindText?: string
+  protectedNames?: string[]
+  leftOutByRule?: string[]
+  commonProblems?: string[]
+  stepLine?: string
+  done?: number
+  putBack?: number
+  notDone?: number
+  jobTotal?: number
+  timeLeftText?: string
+  stopAsked?: boolean
+  runLog?: string[]
+  summary?: { title: string; updated?: number; putBack?: number; failed?: number; notDone?: number; notTouched?: string[]; reasons?: string[]; alarms?: string[] }
+  resultLines?: string[]
+  lastWasUndo?: boolean
+  canUndoLast?: boolean
+  history?: HistoryRecord[]
+  selectedRecord?: HistoryRecord | null
+  tickedUndoPlcs?: string[]
+  canUndo?: boolean
+  identityRisk?: { name: string; kind: string; plcs: string[]; versions: number }[]
+  identityRiskText?: string
+  gridGroup?: string
+  gridColumns?: string[]
+  gridRows?: GridRow[]
+  gridDetail?: string[]
+  gridChosenPlc?: string
+  gridAlsoSame?: boolean
+  otherGridGroups?: { family: string; differingPlcs: string[] }[]
+  settingsOpenedAs?: string
+  groups?: { group: number; name: string; plcs: string[]; protected: string[]; originalName?: string }[]
+  ungrouped?: string[]
+  settingsProblem?: string
+  settingsFileToWrite?: string
+  settingsFileExists?: boolean
+  ownValues?: { group: number; objects?: { name: string; what?: string; protected?: boolean }[] }[]
+  objectsToTick?: { group: number; objects?: { name: string; what?: string; protected?: boolean }[] }[]
+}
+
+/** What the engine answers when a step starts a job: the job's id, to ask for its lines and its result. */
+type Started = { job?: { id?: string; action?: string } }
+
+/** What a job answers while it runs and when it ended. */
+type Job = {
+  state: string
+  lines?: string[]
+  cursor?: number
+  result?: Screen
+  error?: string
+  refusal?: { reason?: string; lines?: string[] } | null
+  stoppedOnRequest?: boolean
+  progress?: { busy?: string; stepLine?: string; done?: number; putBack?: number; notDone?: number; jobTotal?: number; timeLeftText?: string; stopAsked?: boolean }
+}
+
+/** What the screen shows while a job runs. */
+type Working = "Reading" | "Copying" | "Undoing"
+
+/** How often a running job is asked for its lines. */
+const POLL_MS = 1500
+
+/** What the screen shows while the job of that state runs; a copy is what every other working state does. */
+const workingOf = (state: string): Working => {
+  if (state === "Reading") return "Reading"
+
+  if (state === "Undoing") return "Undoing"
+
+  return "Copying"
+}
+
+/**
+ * The roll-out of one session, as TiaMerge's window: Start, Reading, Which PLC has the change, What will change,
+ * Copying, Result, Undo, the grid and the settings. The engine (through the worker) decides every step and sends
+ * the screen; this renders it and sends the click. Nothing is written before the user answered the engine's question.
+ */
+export default function Rollout(props: { session: () => MountedSession }) {
+  const ctx = usePlugin<typeof definition>()
+  const call = caller(props.session)
+  const [screen, setScreen] = createSignal<Screen | undefined>()
+  const [failed, setFailed] = createSignal<string | undefined>()
+  const [busy, setBusy] = createSignal(false)
+  const [lines, setLines] = createSignal<readonly string[]>([])
+  const [log, setLog] = createSignal(false)
+  const [running, setRunning] = createSignal<{ id: string; while: Working } | undefined>()
+  // True from a failed copy or undo whose engine could not be asked again: no screen read has succeeded since, so
+  // the undo offers of the payload may promise an undo that has nothing left to restore.
+  const [unknown, setUnknown] = createSignal(false)
+
+  // The first screen is the one the engine is on; a window that was not opened yet knows no project, and the search
+  // finds it, as the window did when it started. After a click the screen is kept in `screen`.
+  const status = createLatest(
+    () => props.session().key,
+    (_key, signal) =>
+      read<Screen>(call("merge_action", { action: "win.status" }, { signal })).then(
+        (screen) =>
+          screen.state === "Start" && !screen.projectOpen
+            ? read<Screen>(call("merge_action", { action: "win.search" }, { signal }))
+            : screen,
+      ),
+  )
+
+  // While the undo state is unknown, the screens get the payload without its undo offers: canUndoLast and canUndo
+  // say what the engine could still undo when it was last asked, not what it can undo now.
+  const current = () => {
+    const shown = screen() ?? status.latest
+
+    return unknown() && shown ? { ...shown, canUndoLast: false, canUndo: false } : shown
+  }
+
+  const state = () => running()?.while ?? current()?.state ?? ""
+
+  /** Puts a screen the engine answered with into view: the engine was reachable, so its undo offers may show again. */
+  const apply = (fresh: Screen) => {
+    setUnknown(false)
+    setScreen(fresh)
+  }
+
+  /** Asks the engine for the screen again: the search on the start screen (nothing to lose there), else the screen as it is. */
+  const refresh = () => {
+    setRunning(undefined)
+    setLines([])
+    setFailed(undefined)
+    void read<Screen>(call("merge_action", { action: state() === "Start" ? "win.search" : "win.status" }))
+      .then(apply)
+      .catch((cause) => setFailed(message(cause)))
+  }
+
+  /**
+   * Follows a job until it ends: its lines come as the engine reports them, and its result is the next screen.
+   * Answers with the ending the engine reported for it, or undefined when the following was cut short (the panel
+   * closed, a new job took over) or the asking itself failed.
+   */
+  const follow = async (id: string, working: Working, signal: AbortSignal) => {
+    let after = 0
+    setRunning({ id, while: working })
+    setLines([])
+    setScreen((previous) => ({ ...(previous ?? {}), state: working, busy: "", isBusy: true, stepLine: undefined }))
+
+    for (;;) {
+      let answer: Job
+
+      try {
+        answer = await read<Job>(call("merge_job_status", { id, after }, { signal }))
+      } catch (cause) {
+        if (!signal.aborted) setFailed(message(cause))
+
+        return
+      }
+
+      if (signal.aborted) return
+      after = answer.cursor ?? after
+      setLines((known) => [...known, ...(answer.lines ?? [])])
+
+      if (answer.state !== "running") {
+        setRunning(undefined)
+
+        if (answer.result) apply(answer.result)
+
+        if (answer.state === "failed") setFailed(answer.error ?? answer.refusal?.lines?.join("\n"))
+
+        return answer
+      }
+
+      const progress = answer.progress
+      setScreen((previous) => ({
+        ...(previous ?? {}),
+        state: working,
+        busy: progress?.busy ?? previous?.busy ?? "",
+        stepLine: progress?.stepLine,
+        done: progress?.done,
+        putBack: progress?.putBack,
+        notDone: progress?.notDone,
+        jobTotal: progress?.jobTotal,
+        timeLeftText: progress?.timeLeftText,
+        stopAsked: progress?.stopAsked,
+      }))
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, POLL_MS)
+        signal.addEventListener("abort", () => {
+          clearTimeout(timer)
+          resolve()
+        })
+      })
+
+      if (signal.aborted) return
+    }
+  }
+
+  // A job is followed for as long as the panel lives: closing the panel ends the following, not the job.
+  let follower: AbortController | undefined
+  onCleanup(() => follower?.abort())
+
+  // A job that goes on while the panel was closed is followed again from where it is.
+  createKeyed(
+    () => (status.latest?.isBusy === true ? status.latest?.jobStarted?.id : undefined),
+    (id) => {
+      const controller = new AbortController()
+
+      follower = controller
+      onCleanup(() => controller.abort())
+      setBusy(true)
+      void follow(id, workingOf(status.latest?.state ?? ""), controller.signal).then(() => setBusy(false))
+    },
+  )
+
+  /**
+   * Starts a job (a reading, the lookup of the PLCs, a copy, an undo) and follows it. Answers true when it went
+   * through, false when the tool call, its job or the asking itself failed — and true also when another job or
+   * the panel cut it short: not a failure, the one that took over decides what the screen shows.
+   */
+  const start = async (callTool: () => Promise<Started>, working: Working) => {
+    follower?.abort()
+    const controller = new AbortController()
+    follower = controller
+    setBusy(true)
+    setFailed(undefined)
+
+    try {
+      const started = await callTool()
+      const id = started.job?.id
+
+      if (!id) {
+        setFailed(ctx.t("common.failed"))
+
+        return false
+      }
+
+      const ended = await follow(id, working, controller.signal)
+
+      // Cut short by the panel or a new job: not a failure — the one that took over decides what the screen shows.
+      if (controller.signal.aborted) return true
+
+      return ended !== undefined && ended.state !== "failed"
+    } catch (cause) {
+      if (!controller.signal.aborted) setFailed(message(cause))
+
+      return false
+    } finally {
+      if (follower === controller) setBusy(false)
+    }
+  }
+
+  /** One step that the engine answers with its screen at once. */
+  const step = async (action: string, args: Args = {}) => {
+    setBusy(true)
+    setFailed(undefined)
+
+    try {
+      apply(await read<Screen>(call("merge_action", { action, arguments: args })))
+    } catch (cause) {
+      setFailed(message(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Asks the user the engine's question; true when they agreed. */
+  const approve = async (confirmationAction: string) => {
+    const question = await read<{ confirmation: Confirmation }>(call("merge_action", { action: confirmationAction }))
+
+    return ctx.dialogs.confirm({ title: question.confirmation.title, description: question.confirmation.text, confirm: question.confirmation.yesButton, cancel: question.confirmation.noButton })
+  }
+
+  /** After a failed copy or undo: asks the engine for its screen again with the same read that told the GUI about
+   * canUndoLast and canUndo, so the GUI offers no undo that has nothing to restore. When the engine does not answer
+   * either, the undo offers stay off until a refresh succeeds. */
+  const recover = async () => {
+    try {
+      apply(await read<Screen>(call("merge_action", { action: "win.status" })))
+    } catch {
+      setUnknown(true)
+    }
+  }
+
+  /** A copy or an undo: only after the user's yes, with the approval the RPC needs for a write. A failed one is
+   * followed by a fresh read of the screen: the engine may have nothing left to undo, and the GUI must not keep
+   * advertising an undo then. */
+  const write = async (tool: "merge_copy" | "merge_undo" | "merge_hmi_copy" | "merge_hmi_undo", confirmationAction: string, args: Args = {}) => {
+    try {
+      if (!(await approve(confirmationAction))) return
+      const went = await start(() => read<Started>(call(tool, { yes: true, ...args }, { approve: true })), tool.includes("undo") ? "Undoing" : "Copying")
+
+      // The write or its job failed: the screen on offer may claim an undo that has nothing to restore.
+      if (!went) await recover()
+    } catch (cause) {
+      setFailed(message(cause))
+    }
+  }
+
+  const stop = () => {
+    const job = running()
+
+    if (job) void call("merge_job_stop", { id: job.id })
+  }
+
+  return (
+    <div class="tia-stack" data-testid="tia-rollout" data-state={state()}>
+      <div class="tia-row">
+        <ctx.ui.Icon name="repeat" size="normal" />
+        <div class="tia-stack" style={{ gap: "0" }}>
+          <span class="tia-title">{ctx.t("rollout.title")}</span>
+          <span class="tia-small tia-muted tia-grow truncate">{current()?.busy ? current()!.busy : ctx.t("rollout.description")}</span>
+        </div>
+        <Show when={status.loading || busy()}>
+          <ctx.ui.Loader size="small" />
+        </Show>
+        <ctx.ui.Tooltip value={ctx.t("common.refresh")}>
+          <ctx.ui.IconButton icon="refresh" label={ctx.t("common.refresh")} onClick={refresh} disabled={busy() || !!running()} />
+        </ctx.ui.Tooltip>
+      </div>
+      <Show when={current()?.copyKind && state() === "Start"}>
+        <div class="tia-row">
+          <span class="tia-small tia-muted tia-grow">{ctx.t("rollout.kind")}</span>
+          <div class="tia-tabs" role="tablist" style={{ flex: "0 1 auto" }}>
+            <button type="button" role="tab" aria-selected={current()?.copyKind === "Plcs"} class="tia-tab" onClick={() => void step("win.set_copy_kind", { kind: "Plcs" })}>
+              {ctx.t("rollout.kind.plcs")}
+            </button>
+            <button type="button" role="tab" aria-selected={current()?.copyKind === "HmiTags"} class="tia-tab" onClick={() => void step("win.set_copy_kind", { kind: "HmiTags" })}>
+              {ctx.t("rollout.kind.hmi")}
+            </button>
+          </div>
+        </div>
+      </Show>
+      <Failed error={failed() ?? status.error} />
+      <Show when={unknown()}>
+        <p class="tia-error tia-small" role="alert">
+          {ctx.t("rollout.stateUnknown")}
+        </p>
+      </Show>
+      <Show when={current()?.notice}>
+        <p class="tia-small" role="status">
+          {current()?.notice}
+        </p>
+      </Show>
+      <Show when={current()?.error}>
+        <p class="tia-error tia-small" role="alert">
+          {current()?.error}
+        </p>
+      </Show>
+      <Switch>
+        <Match when={state() === "Reading" || state() === "Copying" || state() === "Undoing"}>
+          <Working_ screen={current} working={workingOf(state())} lines={lines} onStop={stop} />
+        </Match>
+        <Match when={state() === "Start"}>
+          <Start screen={current} openSettings={() => void start(() => read<Started>(call("merge_action", { action: "win.open_settings" })), "Reading")} read={() => void start(() => read<Started>(call("merge_action", { action: "win.read" })), "Reading")} />
+        </Match>
+        <Match when={state() === "Pick"}>
+          <Pick screen={current} pick={(plc) => void step("win.pick", { plc })} next={() => void step("win.next")} grid={() => void step("win.show_grid")} back={() => void step("win.back")} />
+        </Match>
+        <Match when={state() === "Review"}>
+          <Review
+            screen={current}
+            object={(name, on) => void step("win.toggle_object", { name, on })}
+            target={(plc, on) => void step("win.toggle_target", { plc, on })}
+            values={(on) => void step("win.set_value_checked", { on })}
+            copy={(acceptIdentityRisk) => void write("merge_copy", "win.copy_confirmation", acceptIdentityRisk ? { acceptIdentityRisk: true } : {})}
+            back={() => void step("win.back")}
+          />
+        </Match>
+        <Match when={state() === "Result"}>
+          <Result screen={current} undo={() => void write("merge_undo", "win.undo_last_confirmation")} again={() => void step("win.new_copy")} earlier={() => void step("win.show_undo")} log={log} showLog={setLog} lines={lines} />
+        </Match>
+        <Match when={state() === "Undo"}>
+          <Undo
+            screen={current}
+            choose={(id) => void step("win.select_record", { planId: id })}
+            plc={(plc, on) => void step("win.toggle_undo_plc", { plc, on })}
+            undo={() => void write("merge_undo", "win.undo_confirmation", { planId: current()?.selectedRecord?.planId })}
+            back={() => void step("win.new_copy")}
+          />
+        </Match>
+        <Match when={state() === "Grid"}>
+          <Grid screen={current} square={(row, plc) => void step("win.grid_square", { row, plc })} same={(on) => void step("win.grid_also_same", { on })} back={() => void step("win.back")} />
+        </Match>
+        <Match when={state() === "Settings"}>
+          <Settings
+            screen={current}
+            save={() => void start(() => read<Started>(call("merge_action", { action: "win.save_groups" })), "Reading")}
+            tick={(group, object, on) => void step("win.toggle_protected", { group, object, on })}
+            saveOwn={() => void step("win.save_own_values")}
+            skip={() => void step("win.skip_own_values")}
+            newGroup={() => void step("win.new_group")}
+            rename={(group, name) => void step("win.rename_group", { group, name })}
+            remove={(group) => void step("win.remove_group", { group })}
+            move={(plc, group) => void step("win.move_plc", { plc, group })}
+          />
+        </Match>
+      </Switch>
+    </div>
+  )
+}
+
+/** Start: what the project is, and the first step. */
+function Start(props: { screen: () => Screen | undefined; openSettings: () => void; read: () => void }) {
+  const ctx = usePlugin<typeof definition>()
+
+  return (
+    <div class="tia-stack" data-testid="tia-rollout-start">
+      <Show when={props.screen()?.settingsNeeded}>
+        <p class="tia-small">{ctx.t("rollout.start.settingsNeeded")}</p>
+        <Show when={props.screen()?.settingsText}>
+          <p class="tia-small tia-muted">{props.screen()?.settingsText}</p>
+        </Show>
+        <ctx.ui.Button variant="contrast" onClick={props.openSettings}>
+          {ctx.t("rollout.start.settings")}
+        </ctx.ui.Button>
+      </Show>
+      <Show when={props.screen()?.readRefusal}>
+        <p class="tia-error tia-small" role="alert">
+          {props.screen()?.readRefusal}
+        </p>
+      </Show>
+      <Show when={!props.screen()?.settingsNeeded && !props.screen()?.readRefusal}>
+        <ctx.ui.Button variant="contrast" onClick={props.read}>
+          {ctx.t("rollout.start.read")}
+        </ctx.ui.Button>
+      </Show>
+      <button type="button" class="tia-chip" aria-pressed={false} onClick={props.read}>
+        {ctx.t("rollout.readAgain")}
+      </button>
+    </div>
+  )
+}
+
+/** While a job runs: what it does, how far it is, what it said, and the way to stop a copy. */
+function Working_(props: { screen: () => Screen | undefined; working: Working; lines: () => readonly string[]; onStop: () => void }) {
+  const ctx = usePlugin<typeof definition>()
+  const total = () => props.screen()?.jobTotal ?? 0
+  const done = () => (props.screen()?.done ?? 0) + (props.screen()?.putBack ?? 0) + (props.screen()?.notDone ?? 0)
+
+  const percent = () => {
+    if (props.working !== "Reading") return total() > 0 ? Math.min(100, Math.round((done() / total()) * 100)) : 0
+    const read = props.screen()?.reading
+
+    return read?.total ? Math.min(100, Math.round(((read.done ?? 0) / read.total) * 100)) : 0
+  }
+
+  return (
+    <div class="tia-stack" data-testid="tia-rollout-working">
+      <p class="tia-small" role="status">
+        {props.screen()?.stepLine ?? (props.working === "Reading" ? ctx.t("rollout.reading") : ctx.t("rollout.copying"))}
+      </p>
+      <Show when={props.working === "Reading"}>
+        <span class="tia-faint">{ctx.t("rollout.reading.wait")}</span>
+      </Show>
+      <div class="tia-progress" role="progressbar" aria-valuenow={percent()} aria-valuemin={0} aria-valuemax={100}>
+        <div style={{ width: `${percent()}%` }} />
+      </div>
+      <div class="tia-row tia-wrap">
+        <span class="tia-small tia-muted tia-grow">
+          <Show when={props.working !== "Reading" && total() > 0}>{ctx.t("rollout.copying.step", { done: done(), total: total() })}</Show>
+          <Show when={props.screen()?.timeLeftText}> · {props.screen()?.timeLeftText}</Show>
+        </span>
+        <Show
+          when={props.working === "Copying" && !props.screen()?.stopAsked}
+          fallback={
+            <Show when={props.working !== "Reading"}>
+              <span class="tia-small tia-muted">{ctx.t("rollout.copying.stop")}…</span>
+            </Show>
+          }
+        >
+          <ctx.ui.Button size="small" variant="neutral" onClick={props.onStop}>
+            {ctx.t("rollout.copying.stop")}
+          </ctx.ui.Button>
+        </Show>
+      </div>
+      <Show when={props.lines().length > 0}>
+        <pre class="tia-log">{props.lines().join("\n")}</pre>
+      </Show>
+    </div>
+  )
+}
+
+/** Which PLC has the change. */
+function Pick(props: { screen: () => Screen | undefined; pick: (plc: string) => void; next: () => void; grid: () => void; back: () => void }) {
+  const ctx = usePlugin<typeof definition>()
+  const candidates = () => props.screen()?.candidates ?? []
+  const source = () => props.screen()?.source?.plc
+
+  return (
+    <div class="tia-stack" data-testid="tia-rollout-pick">
+      <h3 class="tia-title">{ctx.t("rollout.pick.title")}</h3>
+      <span class="tia-small tia-muted">{ctx.t("rollout.pick.candidates")}</span>
+      <div class="tia-list" role="radiogroup">
+        <For each={candidates()}>
+          {(item) => (
+            <button type="button" role="radio" aria-checked={source() === item.plc} class="tia-item" onClick={() => props.pick(item.plc)} disabled={item.cannotBeSource}>
+              <ctx.ui.Icon name="cube" size="small" />
+              <span class="tia-grow truncate">{item.plc}</span>
+              <Show when={item.differingObjects !== undefined}>
+                <span class="tia-faint">{item.differingObjects}</span>
+              </Show>
+              <Show when={item.notCompiled}>
+                <span class="tia-badge" data-tone="danger">{ctx.t("portal.blocks.inconsistent")}</span>
+              </Show>
+            </button>
+          )}
+        </For>
+      </div>
+      <div class="tia-row tia-wrap">
+        <ctx.ui.Button variant="ghost" onClick={props.back} disabled={!props.screen()?.canGoBack}>
+          {ctx.t("common.back")}
+        </ctx.ui.Button>
+        <Show when={props.screen()?.canShowGrid}>
+          <ctx.ui.Button variant="ghost" onClick={props.grid}>
+            {ctx.t("rollout.pick.grid")}
+          </ctx.ui.Button>
+        </Show>
+        <ctx.ui.Button variant="contrast" onClick={props.next} disabled={!source()} class="tia-grow">
+          {ctx.t("rollout.pick.next")}
+        </ctx.ui.Button>
+      </div>
+    </div>
+  )
+}
+
+/** What will change: the objects, the PLCs that get it, the value check and the copy. */
+function Review(props: {
+  screen: () => Screen | undefined
+  object: (name: string, on: boolean) => void
+  target: (plc: string, on: boolean) => void
+  values: (on: boolean) => void
+  copy: (acceptIdentityRisk?: boolean) => void
+  back: () => void
+}) {
+  const ctx = usePlugin<typeof definition>()
+  const [confirmRisk, setConfirmRisk] = createSignal(false)
+  const objects = () => props.screen()?.objects ?? []
+  const targets = () => props.screen()?.targetRows ?? []
+  const count = () => props.screen()?.targetCount ?? 0
+
+  return (
+    <div class="tia-stack" data-testid="tia-rollout-review">
+      <h3 class="tia-title">{ctx.t("rollout.review.title")}</h3>
+      {/* What keeps every PLC from the copy, as the engine says it: unticking one PLC does not help. */}
+      <Show when={props.screen()?.commonProblems?.length}>
+        <div class="tia-stack" role="alert" data-testid="tia-rollout-problems">
+          <For each={props.screen()?.commonProblems}>
+            {(problem) => <p class="tia-error tia-small">{problem}</p>}
+          </For>
+        </div>
+      </Show>
+      <span class="tia-small tia-muted">{ctx.t("rollout.review.objects")}</span>
+      <div class="tia-list" style={{ "max-height": "260px" }}>
+        <For each={objects()}>
+          {(item) => (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={item.ticked}
+              class="tia-item"
+              style={{ "justify-content": "flex-start", "text-align": "left" }}
+              onClick={() => props.object(item.name, !item.ticked)}
+              disabled={item.alwaysLeftOut}
+            >
+              <span class="tia-grow">
+                <span class="truncate">{item.name}</span>
+                <Show when={item.what}>
+                  <span class="tia-faint"> {item.what}</span>
+                </Show>
+                <Show when={item.changes?.length}>
+                  <span class="tia-faint"> {item.changes!.join(" · ")}</span>
+                </Show>
+              </span>
+              <Show when={item.alwaysLeftOut}>
+                <span class="tia-badge">{ctx.t("rollout.review.leftOut")}</span>
+              </Show>
+              <Show when={item.identityRisk}>
+                <span class="tia-badge" data-tone="danger">{ctx.t("rollout.review.identityRisk.badge")}</span>
+              </Show>
+            </button>
+          )}
+        </For>
+      </div>
+      <span class="tia-small tia-muted">{ctx.t("rollout.review.targets")}</span>
+      <div class="tia-list">
+        <For each={targets()}>
+          {(item) => (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={item.ticked}
+              class="tia-item"
+              style={{ "justify-content": "flex-start", "text-align": "left" }}
+              onClick={() => props.target(item.plc, !item.ticked)}
+              disabled={item.canTick === false}
+            >
+              <ctx.ui.Icon name="cube" size="small" />
+              <span class="tia-grow truncate">{item.plc}</span>
+              <Show when={item.operations !== undefined}>
+                <span class="tia-faint">{item.operations}</span>
+              </Show>
+              <Show when={item.ownVersion?.length}>
+                <span class="tia-badge" data-tone="warning">{item.ownVersion!.join(", ")}</span>
+              </Show>
+              <Show when={item.commonProblem}>
+                <span class="tia-badge" data-tone="danger">{item.problems?.length ? item.problems.join(" · ") : ctx.t("rollout.review.commonProblem")}</span>
+              </Show>
+            </button>
+          )}
+        </For>
+      </div>
+      <Show when={props.screen()?.identityRiskText}>
+        <div class="tia-stack" role="alert" data-testid="tia-rollout-identity-risk">
+          <p class="tia-error tia-small">{props.screen()?.identityRiskText}</p>
+          <Show when={confirmRisk()}>
+            <div class="tia-stack" role="alertdialog" aria-label={ctx.t("rollout.review.identityRisk.confirmTitle")}>
+              <For each={props.screen()?.identityRisk}>
+                {(row) => (
+                  <span class="tia-small">
+                    {ctx.t("rollout.review.identityRisk.row", { name: row.name, count: row.plcs.length, versions: row.versions })}
+                  </span>
+                )}
+              </For>
+              <div class="tia-row">
+                <ctx.ui.Button variant="ghost" onClick={() => setConfirmRisk(false)}>
+                  {ctx.t("common.cancel")}
+                </ctx.ui.Button>
+                <ctx.ui.Button variant="contrast" onClick={() => { setConfirmRisk(false); props.copy(true) }}>
+                  {ctx.t("rollout.review.identityRisk.confirm")}
+                </ctx.ui.Button>
+              </div>
+            </div>
+          </Show>
+        </div>
+      </Show>
+      <Show when={props.screen()?.needsValueCheck}>
+        <ctx.ui.Switch
+          label={ctx.t("rollout.review.values")}
+          description={ctx.t("rollout.review.values.help")}
+          checked={props.screen()?.valueChecked ?? false}
+          onChange={props.values}
+        />
+      </Show>
+      <Show when={props.screen()?.protectedNames?.length}>
+        <span class="tia-faint">
+          {ctx.t("rollout.settings.protected")}: {props.screen()?.protectedNames?.join(", ")}
+        </span>
+      </Show>
+      <Show when={props.screen()?.minorityText || props.screen()?.behindText}>
+        <p class="tia-small tia-muted">{props.screen()?.minorityText || props.screen()?.behindText}</p>
+      </Show>
+      <Show when={props.screen()?.copyRefusal}>
+        <p class="tia-error tia-small" role="alert">
+          {ctx.t("rollout.review.refusal", { reason: props.screen()?.copyRefusal ?? "" })}
+        </p>
+      </Show>
+      <div class="tia-row">
+        <ctx.ui.Button variant="ghost" onClick={props.back}>
+          {ctx.t("common.back")}
+        </ctx.ui.Button>
+        <ctx.ui.Button
+          variant="contrast"
+          onClick={() => { if (props.screen()?.identityRisk?.length) setConfirmRisk(true); else props.copy() }}
+          disabled={!props.screen()?.canCopy}
+          class="tia-grow"
+        >
+          {ctx.t(count() === 1 ? "rollout.review.copy" : "rollout.review.copyN", { count: count() })}
+        </ctx.ui.Button>
+      </div>
+    </div>
+  )
+}
+
+/** Result: what happened, the engine's lines, and the ways on: undo, a new roll-out, an earlier copy. */
+function Result(props: {
+  screen: () => Screen | undefined
+  undo: () => void
+  again: () => void
+  earlier: () => void
+  log: () => boolean
+  showLog: (value: boolean) => void
+  lines: () => readonly string[]
+}) {
+  const ctx = usePlugin<typeof definition>()
+  const summary = () => props.screen()?.summary
+  const lines = () => props.screen()?.resultLines ?? []
+  const tone = () => (summary()?.alarms?.length ? "danger" : (summary()?.failed ?? 0) + (summary()?.notDone ?? 0) > 0 ? "warning" : "success")
+
+  return (
+    <div class="tia-stack" data-testid="tia-rollout-result">
+      <h3 class="tia-title">{ctx.t("rollout.result.title")}</h3>
+      <p class="tia-small" classList={{ "tia-error": !!summary()?.alarms?.length, "tia-success": tone() === "success" }}>
+        {summary()?.title}
+      </p>
+      <div class="tia-note" data-tone={tone()}>
+        <For each={lines()}>
+          {(line) => (
+            <div>{line}</div>
+          )}
+        </For>
+      </div>
+      <div class="tia-row tia-wrap">
+        <ctx.ui.Button variant="ghost" onClick={props.again}>
+          {ctx.t("rollout.result.new")}
+        </ctx.ui.Button>
+        <ctx.ui.Button variant="ghost" onClick={props.earlier}>
+          {ctx.t("rollout.undo.title")}
+        </ctx.ui.Button>
+        <Show when={props.screen()?.canUndoLast}>
+          <ctx.ui.Button variant="contrast" onClick={props.undo}>
+            {ctx.t("rollout.result.undo")}
+          </ctx.ui.Button>
+        </Show>
+      </div>
+      <button type="button" class="tia-chip" aria-pressed={props.log()} onClick={() => props.showLog(!props.log())}>
+        {ctx.t("rollout.result.lines")}
+      </button>
+      <Show when={props.log()}>
+        <pre class="tia-log">{[...(props.screen()?.runLog ?? []), ...props.lines()].join("\n")}</pre>
+      </Show>
+    </div>
+  )
+}
+
+/** Undo an earlier copy: choose it and the PLCs to put back. */
+function Undo(props: { screen: () => Screen | undefined; choose: (id: string) => void; plc: (plc: string, on: boolean) => void; undo: () => void; back: () => void }) {
+  const ctx = usePlugin<typeof definition>()
+  const history = () => props.screen()?.history ?? []
+  const selected = () => props.screen()?.selectedRecord
+  const when = (time: string | undefined) => (time ? time.replace("T", " ").slice(0, 16) : "")
+
+  return (
+    <div class="tia-stack" data-testid="tia-rollout-undo">
+      <h3 class="tia-title">{ctx.t("rollout.undo.title")}</h3>
+      <Show when={history().length === 0}>
+        <span class="tia-small tia-muted">{ctx.t("rollout.undo.none")}</span>
+      </Show>
+      <Show when={history().length > 0}>
+        <span class="tia-small tia-muted">{ctx.t("rollout.undo.choose")}</span>
+        <div class="tia-list" role="radiogroup">
+          <For each={history()}>
+            {(record) => (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selected()?.planId === record.planId}
+                class="tia-item"
+                style={{ "justify-content": "flex-start", "text-align": "left" }}
+                onClick={() => props.choose(record.planId)}
+              >
+                <span class="tia-grow">
+                  <span>{when(record.createdUtc)}</span>
+                  <span class="tia-faint">
+                    {" "}
+                    {record.sourcePlc} → {record.targets?.join(", ")}
+                  </span>
+                </span>
+                <span class="tia-badge" data-tone={record.wasRolledBack ? "success" : record.interrupted ? "danger" : "accent"}>
+                  {record.state}
+                </span>
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <Show when={selected()}>
+        <span class="tia-small tia-muted">{ctx.t("rollout.undo.plcs")}</span>
+        <div class="tia-row tia-wrap" style={{ gap: "6px" }}>
+          <For each={selected()!.plcs}>
+            {(item) => (
+              <button
+                type="button"
+                class="tia-chip"
+                aria-pressed={props.screen()?.tickedUndoPlcs?.includes(item.plc)}
+                disabled={!item.canRollback}
+                onClick={() => props.plc(item.plc, !props.screen()?.tickedUndoPlcs?.includes(item.plc))}
+              >
+                {item.plc}
+                <Show when={!item.canRollback}>
+                  <span class="tia-faint"> ✓</span>
+                </Show>
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <div class="tia-row">
+        <ctx.ui.Button variant="ghost" onClick={props.back}>
+          {ctx.t("rollout.undo.back")}
+        </ctx.ui.Button>
+        <ctx.ui.Button variant="contrast" onClick={props.undo} disabled={!props.screen()?.canUndo} class="tia-grow">
+          {ctx.t("rollout.undo.confirm")}
+        </ctx.ui.Button>
+      </div>
+    </div>
+  )
+}
+
+/** All PLCs next to each other: a column per PLC, a row per object. */
+function Grid(props: { screen: () => Screen | undefined; square: (row: number, plc: string) => void; same: (on: boolean) => void; back: () => void }) {
+  const ctx = usePlugin<typeof definition>()
+  const columns = () => props.screen()?.gridColumns ?? []
+  const rows = () => props.screen()?.gridRows ?? []
+
+  return (
+    <div class="tia-stack" data-testid="tia-rollout-grid">
+      <h3 class="tia-title">{ctx.t("rollout.grid.title")}</h3>
+      <span class="tia-small tia-muted">{ctx.t("rollout.grid.hint")}</span>
+      <div style={{ overflow: "auto" }}>
+        <table class="tia-table">
+          <thead>
+            <tr>
+              <th>{ctx.t("rollout.review.objects")}</th>
+              <For each={columns()}>
+                {(plc) => (
+                  <th>
+                    <span class="tia-mono">{plc}</span>
+                  </th>
+                )}
+              </For>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={rows()}>
+              {(row, index) => (
+                <tr>
+                  <td>
+                    <span class="truncate">{row.name}</span>
+                    <Show when={row.protected}>
+                      <span class="tia-badge">{ctx.t("rollout.settings.protected")}</span>
+                    </Show>
+                  </td>
+                  <For each={row.cells}>
+                    {(cell, at) => (
+                      <td>
+                        <button
+                          type="button"
+                          class="tia-square"
+                          data-kind={cell.kind}
+                          aria-label={`${row.name} ${columns()[at()] ?? ""}`}
+                          title={cell.reason}
+                          onClick={() => props.square(index(), columns()[at()] ?? "")}
+                        />
+                      </td>
+                    )}
+                  </For>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </div>
+      <Show when={props.screen()?.gridDetail?.length}>
+        <div class="tia-note">
+          <For each={props.screen()?.gridDetail ?? []}>{(line) => <div>{line}</div>}</For>
+        </div>
+      </Show>
+      <div class="tia-row">
+        <ctx.ui.Button variant="ghost" onClick={props.back}>
+          {ctx.t("rollout.grid.back")}
+        </ctx.ui.Button>
+        <ctx.ui.Switch label={ctx.t("rollout.grid.same")} hideLabel checked={props.screen()?.gridAlsoSame ?? false} onChange={props.same} />
+      </div>
+    </div>
+  )
+}
+
+/** The settings of the project: its PLC groups, and the objects with each PLC's own values. */
+function Settings(props: {
+  screen: () => Screen | undefined
+  save: () => void
+  tick: (group: number, object: string, on: boolean) => void
+  saveOwn: () => void
+  skip: () => void
+  newGroup: () => void
+  rename: (group: number, name: string) => void
+  remove: (group: number) => void
+  /** Puts a PLC in the group with that number on the screen, or in no group. */
+  move: (plc: string, group: number | undefined) => void
+}) {
+  const ctx = usePlugin<typeof definition>()
+  const own = () => props.screen()?.settingsOpenedAs === "OwnValues"
+  const groups = () => props.screen()?.groups ?? []
+  const ungrouped = () => props.screen()?.ungrouped ?? []
+  const groupName = (number: number) => groups().find((item) => item.group === number)?.name ?? ctx.t("rollout.settings.group", { number: number + 1 })
+
+  return (
+    <div class="tia-stack" data-testid="tia-rollout-settings">
+      <h3 class="tia-title">{ctx.t("rollout.settings.title")}</h3>
+      <Show when={own()}>
+        <span class="tia-small tia-muted">{ctx.t("rollout.settings.ownValues.help")}</span>
+        <For each={props.screen()?.objectsToTick ?? []}>
+          {(group) => (
+            <Show when={(group.objects?.length ?? 0) > 0}>
+              <div class="tia-stack" style={{ gap: "2px" }}>
+                <span class="tia-small">{groupName(group.group)}</span>
+                <For each={group.objects ?? []}>
+                  {(item) => (
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={item.protected}
+                      class="tia-item"
+                      style={{ "justify-content": "flex-start", "text-align": "left" }}
+                      onClick={() => props.tick(group.group, item.name, !item.protected)}
+                    >
+                      <span class="tia-grow">
+                        <span class="truncate">{item.name}</span>
+                        <Show when={item.what}>
+                          <span class="tia-faint"> {item.what}</span>
+                        </Show>
+                      </span>
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
+          )}
+        </For>
+      </Show>
+      <Show when={!own()}>
+        <span class="tia-small tia-muted">{ctx.t("rollout.settings.groups")}</span>
+        <span class="tia-small tia-muted">{ctx.t("rollout.settings.edit")}</span>
+        <For each={groups()}>
+          {(group) => <GroupRow group={group} groups={groups} rename={props.rename} remove={props.remove} move={props.move} />}
+        </For>
+        <div>
+          <ctx.ui.Button size="small" variant="neutral" onClick={props.newGroup}>
+            {ctx.t("rollout.settings.newGroup")}
+          </ctx.ui.Button>
+        </div>
+        <Show when={ungrouped().length > 0}>
+          <span class="tia-small">{ctx.t("rollout.settings.ungrouped")}</span>
+          <For each={ungrouped()}>
+            {(plc) => (
+              <div class="tia-row">
+                <span class="tia-grow truncate">{plc}</span>
+                <ctx.ui.Menu
+                  trigger="button"
+                  label={ctx.t("rollout.settings.putIn")}
+                  disabled={groups().length === 0}
+                  items={groups().map((item) => ({ label: item.name, onSelect: () => props.move(plc, item.group) }))}
+                />
+              </div>
+            )}
+          </For>
+        </Show>
+      </Show>
+      <Show when={props.screen()?.settingsFileToWrite}>
+        <span class="tia-faint">{ctx.t("rollout.settings.file", { file: props.screen()?.settingsFileToWrite ?? "" })}</span>
+      </Show>
+      <Show when={props.screen()?.settingsProblem}>
+        <p class="tia-error tia-small" role="alert">
+          {ctx.t("rollout.settings.problem", { reason: props.screen()?.settingsProblem ?? "" })}
+        </p>
+      </Show>
+      <div class="tia-row">
+        <Show
+          when={own()}
+          fallback={
+            <ctx.ui.Button variant="contrast" onClick={props.save} disabled={!!props.screen()?.settingsProblem}>
+              {ctx.t("rollout.settings.save")}
+            </ctx.ui.Button>
+          }
+        >
+          <ctx.ui.Button variant="ghost" onClick={props.skip}>
+            {ctx.t("rollout.settings.skipOwn")}
+          </ctx.ui.Button>
+          <ctx.ui.Button variant="contrast" onClick={props.saveOwn}>
+            {ctx.t("rollout.settings.saveOwn")}
+          </ctx.ui.Button>
+        </Show>
+      </div>
+    </div>
+  )
+}
+
+type SettingsGroup = { group: number; name: string; plcs: string[] }
+
+/** One PLC group of the settings screen: its name (Enter changes it), its PLCs (each can be moved) and its removal. */
+function GroupRow(props: {
+  group: SettingsGroup
+  groups: () => SettingsGroup[]
+  rename: (group: number, name: string) => void
+  remove: (group: number) => void
+  move: (plc: string, group: number | undefined) => void
+}) {
+  const ctx = usePlugin<typeof definition>()
+  const [name, setName] = createSignal(props.group.name)
+
+  return (
+    <div class="tia-stack" style={{ gap: "4px" }} data-testid="tia-rollout-group">
+      <div class="tia-row">
+        <ctx.ui.TextInput
+          class="tia-grow"
+          label={ctx.t("rollout.settings.groupName")}
+          value={name()}
+          onInput={setName}
+          onSubmit={(value) => props.rename(props.group.group, value.trim())}
+        />
+        <ctx.ui.Button size="small" variant="neutral" onClick={() => props.remove(props.group.group)}>
+          {ctx.t("rollout.settings.removeGroup")}
+        </ctx.ui.Button>
+      </div>
+      <For each={props.group.plcs}>
+        {(plc) => (
+          <div class="tia-row">
+            <span class="tia-grow truncate">{plc}</span>
+            <ctx.ui.Menu
+              trigger="button"
+              label={ctx.t("rollout.settings.move")}
+              items={[
+                ...props.groups().filter((item) => item.group !== props.group.group).map((item) => ({ label: item.name, onSelect: () => props.move(plc, item.group) })),
+                { type: "separator" },
+                { label: ctx.t("rollout.settings.noGroup"), onSelect: () => props.move(plc, undefined) },
+              ]}
+            />
+          </div>
+        )}
+      </For>
+    </div>
+  )
+}

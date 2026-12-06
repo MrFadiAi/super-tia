@@ -1,0 +1,481 @@
+/*
+ * Super Tia's TIA Portal plugin. The colors come from the app's theme tokens, so every theme and both schemes work.
+ * The class names carry the look of the plugin's own parts; layout and spacing use the app's utilities.
+ */
+
+.tia-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  /* Long screens (many PLCs in the roll-out) scroll instead of being cut off. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: var(--line-height-base);
+  color: var(--color-text-base);
+}
+
+.tia-loading {
+  padding: 12px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.tia-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 530;
+  color: var(--color-text-strong);
+}
+
+.tia-muted {
+  color: var(--color-text-muted);
+}
+
+.tia-error {
+  color: var(--color-text-danger-base);
+}
+
+.tia-warning {
+  color: var(--v2-state-fg-warning);
+}
+
+.tia-success {
+  color: var(--v2-state-fg-success);
+}
+
+.tia-small {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.tia-faint {
+  color: var(--color-text-faint);
+  font-size: 12px;
+}
+
+.tia-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tia-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tia-grow {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.tia-wrap {
+  flex-wrap: wrap;
+}
+
+/* A card that can be picked: a project in the picker. */
+.tia-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-weak-base);
+  border-radius: 6px;
+  background: var(--color-background-base);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+
+  &:hover {
+    background: var(--color-surface-base-hover);
+  }
+
+  &[aria-checked="true"] {
+    border-color: var(--color-border-interactive-selected);
+    background: var(--color-surface-interactive-weak);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-border-interactive-focus);
+    outline-offset: -2px;
+  }
+}
+
+/* A device the user can tick in the picker: on or off. */
+.tia-chip {
+  padding: 2px 8px;
+  border: 1px solid var(--color-border-weak-base);
+  border-radius: 4px;
+  background: var(--color-background-base);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-base);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--color-surface-base-hover);
+  }
+
+  &[aria-pressed="true"] {
+    border-color: var(--color-border-interactive-selected);
+    background: var(--color-surface-interactive-weak);
+    color: var(--color-text-interactive-base);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-border-interactive-focus);
+    outline-offset: 1px;
+  }
+}
+
+/* A small label: "not compiled", "know-how protected". */
+.tia-badge {
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--color-surface-inset-base);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--color-text-weak);
+
+  &[data-tone="danger"] {
+    background: var(--color-surface-critical-weak);
+    color: var(--color-text-danger-base);
+  }
+
+  &[data-tone="warning"] {
+    background: var(--color-surface-warning-weak);
+    color: var(--v2-state-fg-warning);
+  }
+
+  &[data-tone="success"] {
+    background: var(--color-surface-success-weak);
+    color: var(--v2-state-fg-success);
+  }
+
+  &[data-tone="accent"] {
+    background: var(--color-surface-interactive-weak);
+    color: var(--color-text-interactive-base);
+  }
+}
+
+/* The row of sections inside the TIA Portal panel: Project, Blocks, Tags, Hardware, HMI. */
+.tia-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--color-surface-inset-base);
+}
+
+.tia-tab {
+  flex: 1 1 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-weak);
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--color-text-base);
+  }
+
+  &[aria-selected="true"] {
+    background: var(--color-surface-raised-base);
+    color: var(--color-text-strong);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-border-interactive-focus);
+    outline-offset: -2px;
+  }
+}
+
+/* A list of names to pick one of: the PLCs, the blocks, the tag tables. */
+.tia-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 360px;
+  overflow: auto;
+}
+
+.tia-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-base);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--color-surface-base-hover);
+  }
+
+  &[aria-selected="true"],
+  &[aria-checked="true"] {
+    background: var(--color-surface-interactive-weak);
+    color: var(--color-text-interactive-base);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-border-interactive-focus);
+    outline-offset: -2px;
+  }
+}
+
+/* A table of blocks, tags or indexed documents: thin rows, a muted head. */
+.tia-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 18px;
+
+  th {
+    padding: 4px 8px;
+    text-align: left;
+    font-weight: 500;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 4px 8px;
+    border-top: 1px solid var(--color-border-weak-base);
+    vertical-align: top;
+  }
+
+  tbody tr[data-pickable="true"] {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--color-surface-base-hover);
+    }
+  }
+}
+
+/* A key with its value, one under the other, as the settings rows of the panel show a project. */
+.tia-kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  font-size: 12px;
+  line-height: 18px;
+
+  dt {
+    color: var(--color-text-muted);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The pill in the session header: the TIA Portal version and the project of the session. A click opens the picker. */
+.tia-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+  padding: 0 8px;
+  height: 22px;
+  border: 1px solid var(--color-border-weak-base);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  border-radius: 11px;
+  background: var(--color-background-base);
+  font-size: 12px;
+  line-height: 1;
+  color: var(--color-text-base);
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--color-surface-base-hover);
+  }
+
+  &[data-bound="true"] {
+    border-color: var(--color-border-interactive-selected);
+    color: var(--color-text-interactive-base);
+  }
+}
+
+/* The progress of a reading, a copy or an indexing run. */
+.tia-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-surface-inset-base);
+  overflow: hidden;
+
+  & > div {
+    height: 100%;
+    background: var(--color-text-interactive-base);
+    transition: width 200ms ease;
+  }
+}
+
+/* What the engine or a tool reported, line by line. */
+.tia-log {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--color-surface-inset-base);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow: auto;
+  color: var(--color-text-weak);
+}
+
+/* A box around the lines of one step, as the TiaMerge window framed its message. */
+.tia-note {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--color-surface-inset-base);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+
+  &[data-tone="warning"] {
+    background: var(--color-surface-warning-weak);
+  }
+
+  &[data-tone="danger"] {
+    background: var(--color-surface-critical-weak);
+    color: var(--color-text-danger-base);
+  }
+
+  &[data-tone="success"] {
+    background: var(--color-surface-success-weak);
+  }
+}
+
+/* A text field or area of the plugin, where the app's own field does not fit (a long list of sources). */
+.tia-input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border-weak-base);
+  border-radius: 6px;
+  background: var(--color-background-base);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-text-base);
+
+  &::placeholder {
+    color: var(--color-text-faint);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-border-interactive-focus);
+    outline-offset: -1px;
+  }
+}
+
+/* A square of the grid "All PLCs next to each other": a kind per PLC. */
+.tia-square {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--color-surface-inset-strong);
+
+  &[data-kind="Common"] {
+    background: var(--color-surface-success-base);
+  }
+
+  &[data-kind="Newest"] {
+    background: var(--color-text-interactive-base);
+  }
+
+  &[data-kind="Other"] {
+    background: var(--color-surface-warning-base);
+  }
+
+  &[data-kind="Missing"] {
+    background: var(--color-surface-critical-base);
+  }
+
+  &[data-kind="Unreadable"] {
+    background: repeating-linear-gradient(45deg, transparent 0 2px, var(--color-text-weak) 2px 3px);
+  }
+}
+
+.tia-mono {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+}
+
+/*
+ * The TIA Portal section of the left menu. Its title and rows take the look of the app's own sidebar buttons; the rows
+ * carry `data-titlebar-tab-action`, which gives them the app's hover and pressed overlay.
+ */
+.tia-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+/* The column of Home keeps its lists 12px clear of its edge, and a gap above what follows. */
+.tia-nav-home {
+  padding-inline-end: 12px;
+  margin-block-end: 4px;
+}
+
+.tia-nav-title {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding-inline: 6px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 530;
+  line-height: var(--line-height-compact);
+}
+
+.tia-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  flex-shrink: 0;
+  padding-inline: 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: var(--line-height-compact);
+  color: var(--color-text-faint);
+}
+
+.tia-nav-row:is(:hover, :focus-visible) {
+  color: var(--color-text-base);
+}
+
+.tia-nav-row:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
