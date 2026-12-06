@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The STABLE STARTER: the only exe that ever attaches to TIA Portal. TIA Portal approves one
+         exact program file (path + modification date + SHA-256) and asks again for every changed
+         file, so this exe must stay byte-identical between Super Tia releases. It contains no TIA
+         code: it loads v16\, v18\ or v21\SuperTia.Openness.dll from its own folder and runs that
+         assembly's entry point. Never add a reference to SuperTia.Openness, SuperTia.Contracts or
+         any package here — every reference would be baked into the exe. -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>SuperTia.Worker</AssemblyName>
+    <RootNamespace>SuperTia.Worker</RootNamespace>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>..\..\bin\$(Configuration)\</OutputPath>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Without debug data and with a fixed version the starter stays byte-identical while the
+         version assemblies change (provenance copied from TiaMerge's starter). -->
+    <DebugType>None</DebugType>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <InformationalVersion>1.0.0</InformationalVersion>
+    <!-- The SDK stamps the commit of the repository into every assembly it builds. Switched off
+         here: otherwise every commit would change the starter, and TIA Portal would ask again. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>

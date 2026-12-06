@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- ONE ready-to-run folder: worker\bin\<Configuration>\ holds the host, SuperTia.Contracts.dll,
+         the stable starter SuperTia.Worker.exe and the v16\, v18\, v21\ version assemblies. -->
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>..\..\bin\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="1.2.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SuperTia.Contracts\SuperTia.Contracts.csproj" />
+    <!-- The roll-out engine's action table (which actions write, which are jobs) for the merge_* tools. -->
+    <ProjectReference Include="..\SuperTia.Merge.Core\SuperTia.Merge.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The ready-to-run layout of the ordinary build: worker\bin\<Configuration>\ holds the host, the stable
+       starter SuperTia.Worker.exe and the v16\, v18\ and v21\ version assemblies. A publish that names another
+       OutputPath for the host (scripts/publish.ps1) leaves that folder as it is and takes the starter and the
+       version folders from there. -->
+  <PropertyGroup>
+    <WorkerLayoutDir>..\..\bin\$(Configuration)\</WorkerLayoutDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Everything the starter and the three version assemblies are compiled from: the inputs of
+         BuildWorkerLayout below. -->
+    <WorkerLayoutInputs Include="..\..\Directory.Build.props" />
+    <WorkerLayoutInputs Include="..\SuperTia.Contracts\SuperTia.Contracts.csproj;..\SuperTia.Contracts\*.cs" />
+    <WorkerLayoutInputs Include="..\SuperTia.Worker\SuperTia.Worker.csproj;..\SuperTia.Worker\*.cs" />
+    <WorkerLayoutInputs Include="..\SuperTia.Openness\*.csproj;..\SuperTia.Openness\*.props;..\SuperTia.Openness\*.cs;..\SuperTia.Openness\Openness\**\*.cs" />
+    <WorkerLayoutOutputs Include="$(WorkerLayoutDir)SuperTia.Worker.exe;$(WorkerLayoutDir)v16\SuperTia.Openness.dll;$(WorkerLayoutDir)v18\SuperTia.Openness.dll;$(WorkerLayoutDir)v21\SuperTia.Openness.dll" />
+  </ItemGroup>
+
+  <!-- The starter and the version assemblies cannot be ProjectReferences (a net48 assembly is not
+       referenceable from net8.0), so the solution build order comes from SuperTia.Worker.sln, and a
+       direct build of this project runs them itself. Incremental: skipped whenever the outputs are
+       newer than every input, i.e. whenever the solution build has just produced them. -->
+  <Target Name="BuildWorkerLayout" BeforeTargets="Build" Inputs="@(WorkerLayoutInputs)" Outputs="@(WorkerLayoutOutputs)">
+    <!-- OutputPath is taken from the global properties, so each version build keeps the folder of its own project
+         file (WorkerLayoutDir\v16\, v18\, v21\) also when the host is published into another folder. -->
+    <MSBuild Projects="..\SuperTia.Worker\SuperTia.Worker.csproj;..\SuperTia.Openness\SuperTia.Openness.V16.csproj;..\SuperTia.Openness\SuperTia.Openness.V18.csproj;..\SuperTia.Openness\SuperTia.Openness.V21.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration)"
+             RemoveProperties="TargetFramework;TargetFrameworks;RuntimeIdentifier;SelfContained;OutputPath" />
+  </Target>
+
+  <!-- Publish layout (installer): starter + the three version folders next to the published host, never a
+       Siemens.Engineering*.dll (those come from the installed TIA Portal). -->
+  <Target Name="CopyWorkerLayoutToPublish" AfterTargets="Publish">
+    <Error Condition="!Exists('$(WorkerLayoutDir)SuperTia.Worker.exe') Or !Exists('$(WorkerLayoutDir)v16\SuperTia.Openness.dll') Or !Exists('$(WorkerLayoutDir)v18\SuperTia.Openness.dll') Or !Exists('$(WorkerLayoutDir)v21\SuperTia.Openness.dll')"
+           Text="The worker layout is not in $(WorkerLayoutDir): build the solution first (dotnet build SuperTia.Worker.sln -c Release)." />
+    <ItemGroup>
+      <_WorkerStarter Include="$(WorkerLayoutDir)SuperTia.Worker.exe;$(WorkerLayoutDir)SuperTia.Worker.exe.config" />
+      <_WorkerV16 Include="$(WorkerLayoutDir)v16\**\*.*" Exclude="$(WorkerLayoutDir)v16\Siemens.Engineering*.dll" />
+      <_WorkerV18 Include="$(WorkerLayoutDir)v18\**\*.*" Exclude="$(WorkerLayoutDir)v18\Siemens.Engineering*.dll" />
+      <_WorkerV21 Include="$(WorkerLayoutDir)v21\**\*.*" Exclude="$(WorkerLayoutDir)v21\Siemens.Engineering*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WorkerStarter)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_WorkerV16)" DestinationFiles="@(_WorkerV16->'$(PublishDir)v16\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_WorkerV18)" DestinationFiles="@(_WorkerV18->'$(PublishDir)v18\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_WorkerV21)" DestinationFiles="@(_WorkerV21->'$(PublishDir)v21\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

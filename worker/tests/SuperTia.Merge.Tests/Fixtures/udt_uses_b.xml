@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V18" />
+  <SW.Types.PlcStruct ID="0">
+    <AttributeList>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="None">
+    <Member Name="DEEL" Datatype="&quot;UDT_B&quot;" />
+    <Member Name="TEKST" Datatype="Array[1..20] of String" />
+  </Section>
+</Sections></Interface>
+      <Name>UDT_A</Name>
+      <Namespace />
+    </AttributeList>
+  </SW.Types.PlcStruct>
+</Document>

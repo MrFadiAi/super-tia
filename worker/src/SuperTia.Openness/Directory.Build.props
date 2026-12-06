@@ -1,0 +1,16 @@
+<Project>
+  <!-- Three projects (V16, V18, V21) compile this one source folder. Each gets its own obj\ so
+       restore (project.assets.json) and the compiled intermediates never collide; this file is
+       the nearest Directory.Build.props for them, so the worker root one is imported explicitly. -->
+  <Import Project="..\..\Directory.Build.props" />
+
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+  <!-- The roll-out engine (worker/src/SuperTia.Openness/Merge/**) is built on the pure logic of SuperTia.Merge.Core
+       (TiaMerge.Core taken over unchanged): every version build references it, so SuperTia.Merge.Core.dll lies next
+       to SuperTia.Openness.dll in v16\, v18\ and v21\. -->
+  <ItemGroup>
+    <ProjectReference Include="..\SuperTia.Merge.Core\SuperTia.Merge.Core.csproj" />
+  </ItemGroup>
+</Project>

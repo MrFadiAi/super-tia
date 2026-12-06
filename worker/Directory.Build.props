@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <!-- Same source in another folder gives the same binary. The stable starter (SuperTia.Worker.exe)
+         relies on this: TIA Portal approves one exact exe file (path + modification date + SHA-256). -->
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <!-- TIA Portal Openness compile references. Override by environment variable or on the command
+         line (/p:TiaPortalV21Dir=...). V16/V18 ship one Siemens.Engineering.dll; V21+ splits the API
+         into Siemens.Engineering.*.dll under PublicAPI\V21\net48. -->
+    <TiaPortalV16Dir Condition="'$(TiaPortalV16Dir)' == ''">C:\Program Files\Siemens\Automation\Portal V16\PublicAPI\V16</TiaPortalV16Dir>
+    <TiaPortalV18Dir Condition="'$(TiaPortalV18Dir)' == ''">C:\Program Files\Siemens\Automation\Portal V18\PublicAPI\V18</TiaPortalV18Dir>
+    <TiaPortalV21Dir Condition="'$(TiaPortalV21Dir)' == ''">C:\Program Files\Siemens\Automation\Portal V21\PublicAPI\V21\net48</TiaPortalV21Dir>
+  </PropertyGroup>
+</Project>

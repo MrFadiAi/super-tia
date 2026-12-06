@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- One source folder, three builds (V16 / V18 / V21). All produce SuperTia.Openness.dll in
+         their own worker\bin\<Configuration>\v<nn>\ folder; the stable starter SuperTia.Worker.exe
+         loads the one for the requested TIA version. -->
+    <OutputType>Library</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>SuperTia.Openness</AssemblyName>
+    <RootNamespace>SuperTia.Openness</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>..\..\bin\$(Configuration)\v16\</OutputPath>
+    <!-- V16 API shapes; also switches off the features V16 lacks (see Program.cs). -->
+    <DefineConstants>$(DefineConstants);LEGACY_TIA;LEGACY_TIA_V16</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The sibling version builds keep their intermediates in this folder too (obj\<project>\): never compile those. -->
+    <Compile Remove="obj\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="10.0.4" />
+    <ProjectReference Include="..\SuperTia.Contracts\SuperTia.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- V16 single DLL — provides all Siemens.Engineering.* namespaces. Compile-time only: never
+         copied to the output (the DLL comes from the installed TIA Portal at run time). -->
+    <Reference Include="Siemens.Engineering">
+      <HintPath>$(TiaPortalV16Dir)\Siemens.Engineering.dll</HintPath>
+      <Private>False</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Features the V16 Openness API does not have. -->
+    <Compile Remove="Openness\CrossReferenceReader.cs" />
+    <Compile Remove="Openness\EquipmentCatalogSearcher.cs" />
+  </ItemGroup>
+
+  <Target Name="ValidateTiaOpennessReferences" BeforeTargets="ResolveReferences">
+    <Message Importance="High" Text="TIA Openness compile references (V16): $(TiaPortalV16Dir)" />
+    <Error Condition="!Exists('$(TiaPortalV16Dir)\Siemens.Engineering.dll')"
+           Text="TIA Portal V16 Openness reference assembly was not found in '$(TiaPortalV16Dir)'. Install TIA Portal V16 or set TiaPortalV16Dir." />
+  </Target>
+</Project>

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The roll-out engine's pure logic (TiaMerge.Core, taken over unchanged: diff, plan, sync order,
+         backups, rollback, window rules, HMI tags), plus what Super Tia adds for the engine API (the win.*,
+         hmi.* and cli.* actions, jobs, the project folders). No TIA Portal reference: it is compiled once and
+         referenced by the three Openness builds, the MCP host and the tests. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>SuperTia.Merge.Core</AssemblyName>
+    <RootNamespace>SuperTia.Merge</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="10.0.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The one writer per machine (MachineWriteLock) is shared with the TIA tools of the worker. -->
+    <ProjectReference Include="..\SuperTia.Contracts\SuperTia.Contracts.csproj" />
+  </ItemGroup>
+</Project>

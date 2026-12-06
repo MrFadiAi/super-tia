@@ -1,0 +1,97 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.10.0" />
+    <PackageReference Include="ModelContextProtocol" Version="1.2.0" />
+    <PackageReference Include="xunit" Version="2.9.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="coverlet.collector" Version="6.0.2">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SuperTia.Contracts\SuperTia.Contracts.csproj" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Worker\OpennessWorkerClient.cs" Link="Host\OpennessWorkerClient.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\PortalWindowProbe.cs" Link="Host\PortalWindowProbe.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Worker\ScanResultMapper.cs" Link="Host\ScanResultMapper.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\DownloadPromptPolicy.cs" Link="Worker\DownloadPromptPolicy.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\DownloadRouteScoring.cs" Link="Worker\DownloadRouteScoring.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Worker\ReadBatchCatalog.cs" Link="Worker\ReadBatchCatalog.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Worker\ReadBatchBudget.cs" Link="Worker\ReadBatchBudget.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Worker\WriteBatchCatalog.cs" Link="Worker\WriteBatchCatalog.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Audit\AuditLogger.cs" Link="Audit\AuditLogger.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\UdtInconsistencyHint.cs" Link="Worker\UdtInconsistencyHint.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\ProjectVersionFallback.cs" Link="Worker\ProjectVersionFallback.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\ConsistencyText.cs" Link="Worker\ConsistencyText.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\CompileMethodFinder.cs" Link="Worker\CompileMethodFinder.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Safety\WriteSafetyService.cs" Link="Host\WriteSafetyService.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Safety\WriteSafetyTooling.cs" Link="Host\WriteSafetyTooling.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Safety\PreviewDiffBuilder.cs" Link="Host\PreviewDiffBuilder.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\SearchEquipmentCatalogTool.cs" Link="Host\SearchEquipmentCatalogTool.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\UpdateBlockLogicTool.cs" Link="Host\UpdateBlockLogicTool.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\DuplicateBlockTool.cs" Link="Host\DuplicateBlockTool.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\PlcTypeTools.cs" Link="Host\PlcTypeTools.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\AddNetworkDeviceTool.cs" Link="Host\AddNetworkDeviceTool.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\ConfigureNetworkDeviceTool.cs" Link="Host\ConfigureNetworkDeviceTool.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\CompileCheckTool.cs" Link="Host\CompileCheckTool.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\TagOperationsTools.cs" Link="Host\TagOperationsTools.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\HmiTagTools.cs" Link="Host\HmiTagTools.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\ProjectLifecycleTools.cs" Link="Host\ProjectLifecycleTools.cs" />
+    <!-- Analysis layer (PLC parser, HMI parser, xlsx, queries, trace, cache): host-side and Siemens-free. -->
+    <Compile Include="..\..\src\SuperTia.McpServer\Analysis\**\*.cs" LinkBase="Analysis" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Worker\OpennessWorkerClient.Analysis.cs" Link="Host\OpennessWorkerClient.Analysis.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\PlcAnalysisCacheTool.cs" Link="Host\PlcAnalysisCacheTool.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\PlcAnalysisExtractTool.cs" Link="Host\PlcAnalysisExtractTool.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\PlcAnalysisQueryTool.cs" Link="Host\PlcAnalysisQueryTool.cs" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\PlcAnalysisTraceTool.cs" Link="Host\PlcAnalysisTraceTool.cs" />
+    <!-- Openness source with NO Siemens dependencies: link-compiled so it is unit-testable. -->
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\BlockSourceReconstructor.cs" Link="Worker\BlockSourceReconstructor.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\HmiScreenGate.cs" Link="Worker\HmiScreenGate.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\HmiTagGate.cs" Link="Worker\HmiTagGate.cs" />
+    <Compile Include="..\..\src\SuperTia.Merge.Core\Hmi\HmiModel.cs" Link="Worker\HmiModel.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\BlockInterfaceNotes.cs" Link="Worker\BlockInterfaceNotes.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\StlAccessClassifier.cs" Link="Worker\StlAccessClassifier.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\TagTableFilter.cs" Link="Worker\TagTableFilter.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\TreePagination.cs" Link="Worker\TreePagination.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\TreeCursorPaging.cs" Link="Worker\TreeCursorPaging.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\BlockGroupPathGuard.cs" Link="Worker\BlockGroupPathGuard.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\PlcTypeNamePreflight.cs" Link="Worker\PlcTypeNamePreflight.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\SubnetLifecycleValidator.cs" Link="Worker\SubnetLifecycleValidator.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\ConnectedNodeGuard.cs" Link="Worker\ConnectedNodeGuard.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\PlcNameMatcher.cs" Link="Worker\PlcNameMatcher.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\IoDetailBudget.cs" Link="Worker\IoDetailBudget.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\ProjectReopenPolicy.cs" Link="Worker\ProjectReopenPolicy.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\BlockRereadResponse.cs" Link="Worker\BlockRereadResponse.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\ShownBlocksCache.cs" Link="Worker\ShownBlocksCache.cs" />
+    <!-- Doctor diagnostics (host-side, Siemens-free): link-compiled for pure-verdict testing. -->
+    <Compile Include="..\..\src\SuperTia.McpServer\Diagnostics\**\*.cs" LinkBase="Diagnostics" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\DoctorTool.cs" Link="Host\DoctorTool.cs" />
+    <!-- "Approve in TIA Portal": the allow list of TIA Portal and the plan that writes it (host-side). -->
+    <Compile Include="..\..\src\SuperTia.McpServer\Trust\**\*.cs" LinkBase="Trust" />
+    <Compile Include="..\..\src\SuperTia.Merge.Core\PathUtil.cs" Link="Merge\PathUtil.cs" />
+    <Compile Include="..\..\src\SuperTia.Merge.Core\Window\PortalTrust.cs" Link="Merge\PortalTrust.cs" />
+    <Compile Include="..\..\src\SuperTia.Merge.Core\Csv.cs" Link="Merge\Csv.cs" />
+    <Compile Include="..\..\src\SuperTia.Merge.Core\Diff\TextLineDiff.cs" Link="Merge\TextLineDiff.cs" />
+    <Compile Include="..\..\src\SuperTia.Merge.Core\Diff\LineDiffFormatter.cs" Link="Merge\LineDiffFormatter.cs" />
+    <Compile Include="..\..\src\SuperTia.Merge.Core\Diff\DiffLimits.cs" Link="Merge\DiffLimits.cs" />
+    <Compile Include="..\..\src\SuperTia.Merge.Core\Exports\ExportCanonical.cs" Link="Merge\ExportCanonical.cs" />
+    <Compile Include="..\..\src\SuperTia.Merge.Core\Hashing.cs" Link="Merge\Hashing.cs" />
+    <!-- `supertia merge`: TiaMerge's command line in the host (the parsing and the polling; the engine itself is tested in SuperTia.Merge.Tests). -->
+    <Compile Include="..\..\src\SuperTia.McpServer\Merge\**\*.cs" LinkBase="Merge" />
+    <Compile Include="..\..\src\SuperTia.McpServer\Worker\OpennessWorkerClient.Merge.cs" Link="Host\OpennessWorkerClient.Merge.cs" />
+    <Compile Include="..\..\src\SuperTia.Merge.Core\Service\MergeActions.cs" Link="Merge\MergeActions.cs" />
+    <!-- What the merge_* tools share: the first call that plays the window's search. -->
+    <Compile Include="..\..\src\SuperTia.McpServer\Tools\MergeToolSupport.cs" Link="Host\MergeToolSupport.cs" />
+  </ItemGroup>
+</Project>

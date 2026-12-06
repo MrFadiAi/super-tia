@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- One source folder, three builds (V16 / V18 / V21). All produce SuperTia.Openness.dll in
+         their own worker\bin\<Configuration>\v<nn>\ folder; the stable starter SuperTia.Worker.exe
+         loads the one for the requested TIA version. This build also serves V17-V20 (unverified
+         on real TIA). -->
+    <OutputType>Library</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>SuperTia.Openness</AssemblyName>
+    <RootNamespace>SuperTia.Openness</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>..\..\bin\$(Configuration)\v18\</OutputPath>
+    <!-- V17-V20 API shapes (single Siemens.Engineering.dll). -->
+    <DefineConstants>$(DefineConstants);LEGACY_TIA</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The sibling version builds keep their intermediates in this folder too (obj\<project>\): never compile those. -->
+    <Compile Remove="obj\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="10.0.4" />
+    <ProjectReference Include="..\SuperTia.Contracts\SuperTia.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- V18 single DLL — provides all Siemens.Engineering.* namespaces. Compile-time only: never
+         copied to the output (the DLL comes from the installed TIA Portal at run time). -->
+    <Reference Include="Siemens.Engineering">
+      <HintPath>$(TiaPortalV18Dir)\Siemens.Engineering.dll</HintPath>
+      <Private>False</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="ValidateTiaOpennessReferences" BeforeTargets="ResolveReferences">
+    <Message Importance="High" Text="TIA Openness compile references (V18): $(TiaPortalV18Dir)" />
+    <Error Condition="!Exists('$(TiaPortalV18Dir)\Siemens.Engineering.dll')"
+           Text="TIA Portal V18 Openness reference assembly was not found in '$(TiaPortalV18Dir)'. Install TIA Portal V18 or set TiaPortalV18Dir." />
+  </Target>
+</Project>

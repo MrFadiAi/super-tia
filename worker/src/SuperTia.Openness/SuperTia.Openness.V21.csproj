@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- One source folder, three builds (V16 / V18 / V21). All produce SuperTia.Openness.dll in
+         their own worker\bin\<Configuration>\v<nn>\ folder; the stable starter SuperTia.Worker.exe
+         loads the one for the requested TIA version. This build also serves V21+ and auto-detect. -->
+    <OutputType>Library</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>SuperTia.Openness</AssemblyName>
+    <RootNamespace>SuperTia.Openness</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>..\..\bin\$(Configuration)\v21\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The sibling version builds keep their intermediates in this folder too (obj\<project>\): never compile those. -->
+    <Compile Remove="obj\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="10.0.4" />
+    <ProjectReference Include="..\SuperTia.Contracts\SuperTia.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- V21 split DLLs (PublicAPI\V21\net48). HMI (WinCC Unified) is reached through reflection,
+         so Base + Step7 are the only compile references. Compile-time only: never copied to the
+         output (the DLLs come from the installed TIA Portal at run time). -->
+    <Reference Include="Siemens.Engineering.Base">
+      <HintPath>$(TiaPortalV21Dir)\Siemens.Engineering.Base.dll</HintPath>
+      <Private>False</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </Reference>
+    <Reference Include="Siemens.Engineering.Step7">
+      <HintPath>$(TiaPortalV21Dir)\Siemens.Engineering.Step7.dll</HintPath>
+      <Private>False</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </Reference>
+    <!-- WinCC Unified for the roll-out engine's HMI tags (Merge\Hmi*.cs): in V21 the HmiUnified types live in
+         their own DLL (in V16/V18 they are inside Siemens.Engineering.dll). Compile-time only, like the others;
+         the starter's AssemblyResolver loads it from the V21 folder at run time. -->
+    <Reference Include="Siemens.Engineering.WinCCUnified">
+      <HintPath>$(TiaPortalV21Dir)\Siemens.Engineering.WinCCUnified.dll</HintPath>
+      <Private>False</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="ValidateTiaOpennessReferences" BeforeTargets="ResolveReferences">
+    <Message Importance="High" Text="TIA Openness compile references (V21): $(TiaPortalV21Dir)" />
+    <Error Condition="!Exists('$(TiaPortalV21Dir)\Siemens.Engineering.Base.dll') or !Exists('$(TiaPortalV21Dir)\Siemens.Engineering.Step7.dll')"
+           Text="TIA Portal V21 Openness reference assemblies were not found in '$(TiaPortalV21Dir)'. Install TIA Portal V21 or set TiaPortalV21Dir." />
+  </Target>
+</Project>

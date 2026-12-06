@@ -1,0 +1,11 @@
+# Build outputs of the worker (the ready-to-run layout is produced in bin\).
+[Bb]in/
+[Oo]bj/
+*.binlog
+.vs/
+
+# The real exports of the customer's PLC programs that some tests need; never committed (see tests/SuperTia.Merge.Tests).
+**/Fixtures/private/
+
+# The published worker for the installer (scripts/publish.ps1).
+[Pp]ublish/

@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V18" />
+  <SW.Blocks.FB ID="0">
+    <AttributeList>
+      <AutoNumber>false</AutoNumber>
+      <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
+  <Section Name="Input">
+    <Member Name="A" Datatype="Bool" />
+    <Member Name="B" Datatype="Bool" />
+  </Section>
+  <Section Name="Output" />
+  <Section Name="InOut" />
+  <Section Name="Temp">
+    <Member Name="TOTAAL" Datatype="Int" />
+    <Member Name="N" Datatype="DInt" />
+    <Member Name="RESULT" Datatype="Int" />
+  </Section>
+  <Section Name="Constant" />
+  <Section Name="Return">
+    <Member Name="Ret_Val" Datatype="Void" />
+  </Section>
+</Sections></Interface>
+      <MemoryLayout>Optimized</MemoryLayout>
+      <Name>FB_TEST</Name>
+      <Namespace />
+      <Number>20</Number>
+      <ProgrammingLanguage>SCL</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID="5" CompositionName="CompileUnits">
+        <AttributeList>
+          <NetworkSource><StructuredText xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/StructuredText/v3">
+  <LineComment UId="21">
+    <Text UId="22"> TEL A EN B OP</Text>
+  </LineComment>
+  <NewLine UId="23" />
+  <Access Scope="LocalVariable" UId="24">
+    <Symbol UId="25">
+      <Component Name="TOTAAL" UId="26" />
+    </Symbol>
+  </Access>
+  <Blank UId="27" />
+  <Token Text=":=" UId="28" />
+  <Blank UId="29" />
+  <Access Scope="LocalVariable" UId="30">
+    <Symbol UId="31">
+      <Component Name="A" UId="32" />
+    </Symbol>
+  </Access>
+  <Blank UId="33" />
+  <Token Text="+" UId="34" />
+  <Blank UId="35" />
+  <Access Scope="LocalVariable" UId="36">
+    <Symbol UId="37">
+      <Component Name="B" UId="38" />
+    </Symbol>
+  </Access>
+  <Token Text=";" UId="39" />
+  <NewLine UId="80" />
+  <Access Scope="LocalVariable" UId="81">
+    <Symbol UId="82">
+      <Component Name="RESULT" UId="83" />
+    </Symbol>
+  </Access>
+  <Blank UId="84" />
+  <Token Text=":=" UId="85" />
+  <Blank UId="86" />
+  <Access Scope="LocalVariable" UId="87">
+    <Symbol UId="88">
+      <Component Name="TOTAAL" UId="89" />
+    </Symbol>
+  </Access>
+  <Blank UId="90" />
+  <Token Text="*" UId="91" />
+  <Blank UId="92" />
+  <Access Scope="TypedConstant" UId="93">
+    <Constant UId="94">
+      <ConstantType>Int</ConstantType>
+      <ConstantValue>2</ConstantValue>
+    </Constant>
+  </Access>
+  <Token Text=";" UId="95" />
+  <NewLine UId="40" />
+  <Access Scope="LocalVariable" UId="41">
+    <Symbol UId="42">
+      <Component Name="N" UId="43" />
+    </Symbol>
+  </Access>
+  <Blank UId="44" />
+  <Token Text=":=" UId="45" />
+  <Blank UId="46" />
+  <Access Scope="Call" UId="47">
+    <Instruction Name="DINT_TO_LINT" UId="48">
+      <Token Text="(" UId="49" />
+      <NamelessParameter UId="50">
+        <Access Scope="Call" UId="51">
+          <Instruction Name="TIME_TO_DINT" UId="52">
+            <Token Text="(" UId="53" />
+            <NamelessParameter UId="54">
+              <Access Scope="LocalVariable" UId="55">
+                <Symbol UId="56">
+                  <Component Name="T" UId="57" />
+                </Symbol>
+              </Access>
+            </NamelessParameter>
+            <Token Text=")" UId="58" />
+          </Instruction>
+        </Access>
+      </NamelessParameter>
+      <Token Text=")" UId="59" />
+    </Instruction>
+  </Access>
+  <Token Text=";" UId="60" />
+  <NewLine UId="61" />
+  <Access Scope="Call" UId="62">
+    <CallInfo BlockType="FC" UId="63">
+      <Instance Scope="GlobalVariable" UId="64">
+        <Component Name="FB_X" UId="65" />
+      </Instance>
+      <Token Text="(" UId="6B" />
+      <Parameter Name="IN" UId="66">
+        <Blank UId="6D" />
+        <Token Text=":=" UId="6A" />
+        <Blank UId="6E" />
+        <Access Scope="LocalVariable" UId="67">
+          <Symbol UId="68">
+            <Component Name="A" UId="69" />
+          </Symbol>
+        </Access>
+      </Parameter>
+      <Token Text=")" UId="6C" />
+    </CallInfo>
+  </Access>
+  <Token Text=";" UId="70" />
+</StructuredText></NetworkSource>
+          <ProgrammingLanguage>SCL</ProgrammingLanguage>
+        </AttributeList>
+        <ObjectList>
+          <MultilingualText ID="9" CompositionName="Title">
+            <ObjectList>
+              <MultilingualTextItem ID="A" CompositionName="Items">
+                <AttributeList>
+                  <Culture>en-US</Culture>
+                  <Text>BEREKENING</Text>
+                </AttributeList>
+              </MultilingualTextItem>
+            </ObjectList>
+          </MultilingualText>
+        </ObjectList>
+      </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.FB>
+</Document>
