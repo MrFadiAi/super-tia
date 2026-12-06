@@ -32,6 +32,7 @@ import { OauthRedirect } from "../oauth/redirect.js"
 import type { Integration } from "../integration.js"
 import { ErrorSummary } from "../util/error-summary.js"
 import { McpTarget } from "./target.js"
+import { Brand } from "@opencode/brand/brand"
 
 /** Client ID Metadata Document: servers that support CIMD accept this URL as the client_id without registration. */
 export const CLIENT_METADATA_URL = "https://opencode.ai/oauth/opencode/client.json"
@@ -193,7 +194,7 @@ const provider = (options: Options): OAuthClientProvider => {
     state: () => redirect.state,
     clientMetadata: {
       redirect_uris: redirect.registered,
-      client_name: "opencode",
+      client_name: Brand.name,
       client_uri: "https://opencode.ai",
       logo_uri: "https://opencode.ai/web-app-manifest-512x512.png",
       grant_types: ["authorization_code", "refresh_token"],

@@ -3,6 +3,7 @@ import { join } from "node:path"
 import type { DiscoverOptions, Endpoint, Info } from "./service.js"
 import { defaultEnsureTiming } from "./service-timing.js"
 import { matchesVersion } from "./service-version.js"
+import { Brand } from "@opencode/brand/brand"
 
 // Shared by the Effect and Promise clients. Keep this module free of Effect so the
 // Promise client never loads the Effect runtime.
@@ -41,7 +42,7 @@ function fail(message: string) {
  * always resolve the same registration path.
  */
 export function fallback() {
-  return join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"), "opencode", "service.json")
+  return join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"), Brand.id, "service.json")
 }
 
 /** Whether two registrations describe the same service instance. */

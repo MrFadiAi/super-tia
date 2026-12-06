@@ -1,6 +1,6 @@
 import path from "path"
 import fs from "fs/promises"
-import { describe, expect } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
 import { ConfigDiscovery } from "@opencode/core/config/discovery"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
@@ -51,6 +51,47 @@ function discoverWith(
     ),
   )
 }
+
+describe("ConfigDiscovery names", () => {
+  test("the Super Tia files come first and the OpenCode files stay readable", () => {
+    expect(ConfigDiscovery.names.slice(0, 2)).toEqual(["supertia.json", "supertia.jsonc"])
+    expect(ConfigDiscovery.names.slice(2)).toEqual(["opencode.json", "opencode.jsonc"])
+    expect(ConfigDiscovery.folders[0]).toBe(".supertia")
+    expect(ConfigDiscovery.folders).toContain(".opencode")
+  })
+
+  it.live("a supertia.json wins over an opencode.json in the same folder, and both project folders are found", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const root = yield* Effect.promise(() => fs.realpath(tmp.path))
+          const project = path.join(root, "project")
+          yield* Effect.promise(async () => {
+            await fs.mkdir(path.join(project, ".supertia"), { recursive: true })
+            await fs.mkdir(path.join(project, ".opencode"), { recursive: true })
+            await fs.writeFile(path.join(project, "supertia.json"), "{}")
+            await fs.writeFile(path.join(project, "opencode.json"), "{}")
+          })
+
+          const sources = yield* discoverWith(root, project)
+          const direct = sources.direct.filter((item) => path.dirname(item) === project)
+          // Every candidate is listed (also the ones that do not exist yet), the most important first.
+          expect(direct.map((item) => path.basename(item))).toEqual([
+            "supertia.json",
+            "supertia.jsonc",
+            "opencode.json",
+            "opencode.jsonc",
+          ])
+          const found = sources.project.filter((entry) => path.dirname(entry.path) === project)
+          expect(found.map((entry) => [path.basename(entry.path), entry.present])).toEqual([
+            [".supertia", true],
+            [".opencode", true],
+          ])
+        }),
+      ),
+    ),
+  )
+})
 
 describe("ConfigDiscovery.discover", () => {
   it.live("skips resolve and stat calls for absent ancestor candidates while keeping watch paths", () =>

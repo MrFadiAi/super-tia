@@ -3,6 +3,7 @@ export * as PlanPlugin from "./plan.js"
 import { ToolFailure } from "@opencode/ai/effect"
 import { define } from "@opencode/plugin/effect/plugin"
 import { Agent } from "@opencode/schema/agent"
+import { Brand } from "@opencode/brand/brand"
 import { Global } from "@opencode/util/global"
 import { Effect } from "effect"
 import path from "path"
@@ -23,7 +24,7 @@ export const Plugin = define({
   id: "opencode.plan",
   effect: Effect.fn(function* (ctx) {
     const global = yield* Global.Service
-    const directory = path.join(global.home, ".opencode", "plan")
+    const directory = path.join(global.home, Brand.projectDir, "plan")
     yield* ctx.agent.transform((editor) => {
       editor.update(plan, (item) => {
         item.name = Agent.Name.make("Plan")

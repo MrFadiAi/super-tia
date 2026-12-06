@@ -148,7 +148,7 @@ const layer = Layer.effectDiscard(
         sessionID,
         directory: session.location.directory,
         time,
-        title: session.title || "OpenCode",
+        title: session.title || "Super Tia",
         body: bodies[outcome],
         data: {
           outcome,
@@ -186,7 +186,7 @@ const layer = Layer.effectDiscard(
         sessionID: session.id,
         directory: session.location.directory,
         time,
-        title: session.title || "OpenCode",
+        title: session.title || "Super Tia",
         body: field.description || field.title || form.title,
         // The top-level session is the one to open and the one bells apply to; the form belongs to this one.
         data: {
@@ -227,7 +227,7 @@ const layer = Layer.effectDiscard(
         sessionID: session.id,
         directory: session.location.directory,
         time,
-        title: session.title || "OpenCode",
+        title: session.title || "Super Tia",
         body: `Needs permission: ${request.action}`,
         // A reply has to name the session that asked, which may be a subagent's.
         data: {

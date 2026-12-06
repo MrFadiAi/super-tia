@@ -165,6 +165,17 @@ export interface BuiltinSlotMap extends SlotMap {
   readonly "session.panel.new": NewTabSlotInput
   /** In the side panel's New tab view, under its launchers and above the recently closed tabs. */
   readonly "session.panel.new.list": NewTabSlotInput
+  /**
+   * A section of the left sidebar, under the shell's own buttons and above the sessions. Only a layout with the tabs
+   * at the side has that sidebar. Render rows as the shell's buttons look: a `button` with `data-titlebar-tab-action`,
+   * an icon and a label.
+   */
+  readonly "navigation.sidebar": Record<string, never>
+  /**
+   * A section at the top of the column beside the sessions of Home, above the projects. Only a window wide enough
+   * for that column shows it. Rows look as `navigation.sidebar`'s do.
+   */
+  readonly "home.sidebar": Record<string, never>
 }
 
 /** What the slots of the side panel's New tab view pass to `render`. */

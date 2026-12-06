@@ -117,6 +117,7 @@ import { DynamicProviderPlugin } from "./provider/dynamic.js"
 import { OpencodePlugin } from "./provider/opencode.js"
 import { WebSearchPlugins } from "./websearch/index.js"
 import { SkillPlugin } from "./skill.js"
+import { SuperTiaPlugin } from "./supertia/index.js"
 import { McpSkillPlugin } from "./mcp-skill.js"
 import { VcsHgPlugin } from "./vcs/hg.js"
 import { ToolInputRepairPlugin } from "./tool-input-repair.js"
@@ -268,6 +269,8 @@ const post = [
   ConfigProviderPlugin.Plugin,
   // Run the dynamic npm SDK loader after SDK, instance, and external plugins register their `sdk` hooks.
   DynamicProviderPlugin,
+  // Super Tia's TIA Portal integration: after the configuration, so its agents and rules win.
+  ...SuperTiaPlugin.Plugins,
   ConfigObservers.websearch,
   ConfigPolicyPlugin.Plugin,
 ] as const satisfies readonly InternalPlugin[]

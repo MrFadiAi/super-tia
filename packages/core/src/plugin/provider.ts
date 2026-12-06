@@ -33,6 +33,13 @@ import { VLLMPlugin } from "./provider/vllm.js"
 import { XAIPlugin } from "./provider/xai.js"
 import type { PluginInternal } from "./internal.js"
 
+/**
+ * Whether OpenCode's hosted service is offered: Console, Go, its free models, its web search, artifacts and watches.
+ * Super Tia leaves the service out by default; `SUPERTIA_OPENCODE_MODELS=1` turns it back on.
+ */
+export const hostedService = (env: NodeJS.ProcessEnv = process.env) =>
+  ["1", "true"].includes((env.SUPERTIA_OPENCODE_MODELS ?? "").toLowerCase())
+
 export const ProviderPlugins: PluginInternal.InternalPlugin[] = [
   AmazonBedrockPlugin,
   AzurePlugin,
@@ -53,7 +60,7 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = [
   NeonPlugin,
   NvidiaPlugin,
   OllamaPlugin,
-  OpencodePlugin,
+  ...(hostedService() ? [OpencodePlugin] : []),
   SnowflakeCortexPlugin,
   OpenAIPlugin,
   OpenAIContextCapsPlugin,

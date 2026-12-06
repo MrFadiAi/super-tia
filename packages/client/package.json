@@ -37,6 +37,7 @@
   },
   "dependencies": {
     "@opencode/schema": "workspace:*",
+    "@opencode/brand": "workspace:*",
     "@opencode/protocol": "workspace:*"
   },
   "peerDependencies": {

@@ -275,7 +275,7 @@ describe("Shell unified lifecycle and remote output capture", () => {
           expect(spawned[0]?._tag === "StandardCommand" && spawned[0].options.extendEnv).toBe(true)
 
           // Off-Location remote output path is project-scoped under /tmp when home is absent and prefixed with target ID.
-          const expectedPath = `/tmp/opencode-shell-${loc.project.id}/${info.id}.out`
+          const expectedPath = `/tmp/supertia-shell-${loc.project.id}/${info.id}.out`
           expect(info.file).toBe(EnvironmentPath.format(env.id, expectedPath))
           const parsed = EnvironmentPath.parse(info.file)
           expect(parsed).toEqual({ environment: env.id, path: expectedPath })
@@ -376,7 +376,7 @@ describe("Shell unified lifecycle and remote output capture", () => {
         })
         // POSIX remote machine with home stores output under user's private home cache, not shared /tmp.
         expect(info.file).toBe(
-          EnvironmentPath.format(remote.env.id, `/home/alice/.cache/opencode/shell/${info.id}.out`),
+          EnvironmentPath.format(remote.env.id, `/home/alice/.cache/supertia/shell/${info.id}.out`),
         )
         const parsed = EnvironmentPath.parse(info.file)!
 
@@ -633,7 +633,7 @@ describe("Shell unified lifecycle and remote output capture", () => {
       yield* Effect.gen(function* () {
         const shell = yield* Shell.Service
         const info = yield* shell.create({ command: "echo ok", cwd: "C:\\repo", environment: env })
-        const expected = `C:\\Users\\dev\\AppData\\Local\\Temp\\opencode-shell\\${info.id}.out`
+        const expected = `C:\\Users\\dev\\AppData\\Local\\Temp\\supertia-shell\\${info.id}.out`
         expect(info.file).toBe(EnvironmentPath.format(env.id, expected))
         expect(EnvironmentPath.parse(info.file)).toEqual({ environment: env.id, path: expected })
       }).pipe(Effect.provide(shellLayer()))
@@ -654,19 +654,19 @@ describe("Shell unified lifecycle and remote output capture", () => {
         const posixCwd = yield* shell.create({ command: "echo posix", cwd: "/repo", environment: env })
         expect(EnvironmentPath.parse(posixCwd.file)).toEqual({
           environment: env.id,
-          path: `C:\\opencode-shell-${loc.project.id}\\${posixCwd.id}.out`,
+          path: `C:\\supertia-shell-${loc.project.id}\\${posixCwd.id}.out`,
         })
 
         const driveRelative = yield* shell.create({ command: "echo rel", cwd: "C:sub", environment: env })
         expect(EnvironmentPath.parse(driveRelative.file)).toEqual({
           environment: env.id,
-          path: `C:\\opencode-shell-${loc.project.id}\\${driveRelative.id}.out`,
+          path: `C:\\supertia-shell-${loc.project.id}\\${driveRelative.id}.out`,
         })
 
         const driveRoot = yield* shell.create({ command: "echo d", cwd: "D:\\work", environment: env })
         expect(EnvironmentPath.parse(driveRoot.file)).toEqual({
           environment: env.id,
-          path: `D:\\opencode-shell-${loc.project.id}\\${driveRoot.id}.out`,
+          path: `D:\\supertia-shell-${loc.project.id}\\${driveRoot.id}.out`,
         })
       }).pipe(Effect.provide(shellLayer()))
     }),
@@ -867,7 +867,7 @@ describe("Shell unified lifecycle and remote output capture", () => {
         const access = yield* FileAccess.Service
         const info = yield* shell.create({ command: "seq 2050", cwd: "/workspace" })
         // Same environment as the sandboxed Location: plain POSIX path (no wrk_...: prefix).
-        expect(info.file).toBe(`/tmp/opencode-shell-${loc.project.id}/${info.id}.out`)
+        expect(info.file).toBe(`/tmp/supertia-shell-${loc.project.id}/${info.id}.out`)
         const res = yield* shell.result(info)
         expect(res.capture?.truncated).toBe(true)
 
@@ -959,7 +959,7 @@ describe("Shell unified lifecycle and remote output capture", () => {
       const longOutput = [Buffer.from(Array.from({ length: 2050 }, (_, i) => `line ${i}\n`).join(""))]
       const remote = makeRemoteEnv("pro", { home: "/home/alice", chunks: longOutput })
       const offline = makeRemoteEnv("broken", { home: "/home/bob", chunks: longOutput })
-      const remoteDir = "/home/alice/.cache/opencode/shell"
+      const remoteDir = "/home/alice/.cache/supertia/shell"
       const expiredShell = `${remoteDir}/sh_000000000001expired.out`
       const expiredOther = `${remoteDir}/notes.out`
       const recentShell = `${remoteDir}/sh_ffffffffffffrecent.out`
@@ -1114,7 +1114,7 @@ describe("Shell worker-owned remote output files", () => {
         const shell = yield* Shell.Service
 
         const empty = yield* shell.create({ command: "true", cwd: "/work", environment: machine.environment })
-        expect(worker.runs[0]?.outputFile).toBe(`/home/worker/.cache/opencode/shell/${empty.id}.out`)
+        expect(worker.runs[0]?.outputFile).toBe(`/home/worker/.cache/supertia/shell/${empty.id}.out`)
         yield* worker.runs[0]!.exit(0)
         expect((yield* shell.result(empty)).capture).toEqual({ output: "(no output)", truncated: false })
         expect(fsCalls(worker.received, "read")).toHaveLength(0)
@@ -1641,7 +1641,7 @@ describe("Shell worker-owned remote output files", () => {
         const loc = yield* Location.Service
         const info = yield* shell.create({ command: "build", cwd: "/work", environment: machine.environment })
 
-        const expectedPath = `/tmp/opencode-shell-${loc.project.id}/${info.id}.out`
+        const expectedPath = `/tmp/supertia-shell-${loc.project.id}/${info.id}.out`
         expect(EnvironmentPath.parse(info.file)).toEqual({ environment: machine.environment.id, path: expectedPath })
         expect(worker.runs[0]?.outputFile).toBe(expectedPath)
         yield* worker.runs[0]!.exit(0)

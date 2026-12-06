@@ -115,7 +115,7 @@ const fetchOpencode = (url: string, init: Init) =>
     yield* permission
       .assert({
         action: "shell",
-        resources: [`opencode api ${method.toLowerCase()} ${path}`],
+        resources: [`supertia api ${method.toLowerCase()} ${path}`],
         save: ["opencode *"],
         metadata: display([url, init]),
         sessionID: execution.sessionID,
