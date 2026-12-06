@@ -80,7 +80,7 @@ async function assertTextImportsInlined(bundlePath: string) {
   const bundle = await readFile(bundlePath, "utf8")
   const markers = [
     { marker: '"H4sI', source: "compiled models-dev snapshot" },
-    { marker: "You are an AI agent running in OpenCode", source: "system prompt text" },
+    { marker: "You are an AI agent running in Super Tia", source: "system prompt text" },
     { marker: "/assets/snapshot", source: "models-dev snapshot inlined as asset URL", forbidden: true },
     { marker: '="/assets/', source: "text import inlined as asset URL", forbidden: true },
   ]
@@ -107,14 +107,14 @@ for (const target of targets) {
   await copyNodeAssets(assets)
   await writeFile(path.join("dist-node", "assets", appArchiveAsset), appArchive)
   await build(mainConfig(input))
-  await assertTextImportsInlined("dist-node/opencode.mjs")
-  if (bundleOnly) await verifyArtifact("dist-node/opencode.mjs")
+  await assertTextImportsInlined("dist-node/supertia.mjs")
+  if (bundleOnly) await verifyArtifact("dist-node/supertia.mjs")
 
   const host = target.platform === process.platform && target.arch === process.arch
   if (host) {
     if (!builder) throw new Error("Node SEA builder is unavailable")
-    run(builder, [...nodeExecArgv, "dist-node/opencode.mjs", "--version"])
-    run(builder, [...nodeExecArgv, "dist-node/opencode.mjs", "--help"])
+    run(builder, [...nodeExecArgv, "dist-node/supertia.mjs", "--version"])
+    run(builder, [...nodeExecArgv, "dist-node/supertia.mjs", "--help"])
   }
   if (bundleOnly) continue
 
@@ -124,7 +124,7 @@ for (const target of targets) {
   if (!builder) throw new Error("Node SEA builder is unavailable")
   await mkdir(path.dirname(output), { recursive: true })
   const config = {
-    main: "dist-node/opencode.mjs",
+    main: "dist-node/supertia.mjs",
     mainFormat: "module",
     executable: await resolveTargetNode(target, builder),
     output: path.relative(dir, output),

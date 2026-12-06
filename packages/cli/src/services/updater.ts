@@ -1,4 +1,5 @@
 import { Global } from "@opencode/util/global"
+import { Brand } from "@opencode/brand/brand"
 import { AppProcess } from "@opencode/util/process"
 import { EffectFlock } from "@opencode/util/effect-flock"
 import { OPENCODE_ARTIFACT, OPENCODE_CHANNEL, OPENCODE_LOCAL, OPENCODE_VERSION } from "../version"
@@ -49,7 +50,7 @@ const decodeManifestVersion = Schema.decodeUnknownOption(
 )
 
 const installNames: Record<Method, string> = {
-  curl: "The OpenCode installer",
+  curl: `The ${Brand.name} installer`,
   npm: "npm",
   pnpm: "pnpm",
   bun: "Bun",
@@ -59,6 +60,7 @@ const installNames: Record<Method, string> = {
   winget: "WinGet",
 }
 
+// The identifier of the package in the WinGet index (an id, not a name shown to the user).
 const wingetPackage = "Anomaly.OpenCode"
 const wingetArgs = [
   "--id",
@@ -121,6 +123,18 @@ export interface Interface {
     method: Method,
   ) => { readonly command: ReadonlyArray<string>; readonly run: Effect.Effect<void, Error> } | undefined
 }
+
+/**
+ * Whether this copy may update itself. Super Tia has no release feed, and the feed OpenCode uses would
+ * replace it with OpenCode, so self-update is off until `SUPERTIA_AUTOUPDATE=1` turns it on.
+ */
+export function supported() {
+  return ["1", "true"].includes((process.env.SUPERTIA_AUTOUPDATE ?? "").toLowerCase())
+}
+
+/** The message shown when self-update is off. */
+export const noSelfUpdate = () =>
+  `${Brand.name} does not update itself. Install a new version with its installer; see ${Brand.docs}.`
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/cli/Updater") {}
 
@@ -244,9 +258,9 @@ const make = Effect.gen(function* () {
     if (bash && (yield* fs.exists(bash).pipe(Effect.orElseSucceed(() => false)))) return bash
     return yield* Effect.fail(
       new UpgradeError({
-        title: "Git Bash is required to update OpenCode",
-        detail: "The OpenCode installer runs with Git Bash on Windows, and it was not found.",
-        retry: "Install Git for Windows or set OPENCODE_GIT_BASH_PATH, then run opencode upgrade again.",
+        title: `Git Bash is required to update ${Brand.name}`,
+        detail: `The ${Brand.name} installer runs with Git Bash on Windows, and it was not found.`,
+        retry: `Install Git for Windows or set OPENCODE_GIT_BASH_PATH, then run ${Brand.cli} upgrade again.`,
       }),
     )
   })
@@ -329,9 +343,9 @@ const make = Effect.gen(function* () {
       catch: (cause) =>
         new UpgradeError(
           {
-            title: "Could not check for OpenCode updates",
+            title: `Could not check for ${Brand.name} updates`,
             detail: errorDetail(cause),
-            retry: "Check your network, then run opencode upgrade again.",
+            retry: `Check your network, then run ${Brand.cli} upgrade again.`,
           },
           { cause },
         ),
@@ -339,7 +353,7 @@ const make = Effect.gen(function* () {
     if (!response.ok)
       return yield* Effect.fail(
         new UpgradeError({
-          title: "Could not check for OpenCode updates",
+          title: `Could not check for ${Brand.name} updates`,
           detail: `The update service returned HTTP ${response.status}.`,
           retry: "Try again in a few minutes.",
         }),
@@ -350,7 +364,7 @@ const make = Effect.gen(function* () {
         catch: (cause) =>
           new UpgradeError(
             {
-              title: "Could not read the OpenCode update information",
+              title: `Could not read the ${Brand.name} update information`,
               detail: errorDetail(cause),
               retry: "Try again in a few minutes.",
             },
@@ -362,7 +376,7 @@ const make = Effect.gen(function* () {
     if (!version || !packageName)
       return yield* Effect.fail(
         new UpgradeError({
-          title: "Could not read the OpenCode update information",
+          title: `Could not read the ${Brand.name} update information`,
           detail: "The update service returned incomplete release information.",
           retry: "Try again in a few minutes.",
         }),
@@ -375,10 +389,10 @@ const make = Effect.gen(function* () {
     const failure = (detail: string, cause?: unknown) =>
       new UpgradeError(
         {
-          title: "Could not check for OpenCode updates",
+          title: `Could not check for ${Brand.name} updates`,
           detail,
           command: ["winget", "search", ...wingetArgs].join(" "),
-          retry: "Fix the issue above, then run opencode upgrade again.",
+          retry: `Fix the issue above, then run ${Brand.cli} upgrade again.`,
         },
         cause === undefined ? undefined : { cause },
       )
@@ -407,10 +421,10 @@ const make = Effect.gen(function* () {
 
   const managedError = (owner: { name: string; command: string }, target: string) =>
     new UpgradeError({
-      title: `OpenCode is managed by ${owner.name}`,
-      detail: `This copy was installed with ${owner.name}, which keeps its own record of the installed version, so OpenCode won't update it directly.`,
+      title: `${Brand.name} is managed by ${owner.name}`,
+      detail: `This copy was installed with ${owner.name}, which keeps its own record of the installed version, so ${Brand.name} won't update it directly.`,
       command: `${owner.command}${target}`,
-      retry: "Run the command above, then restart OpenCode.",
+      retry: `Run the command above, then restart ${Brand.name}.`,
     })
 
   const managedMessage = (error: UpgradeError) => `${error.title}. Update it with ${error.command}`
@@ -456,10 +470,10 @@ const make = Effect.gen(function* () {
     const failure = (detail: string, cause?: unknown) =>
       new UpgradeError(
         {
-          title: input.title ?? `${installNames[input.method]} could not install OpenCode`,
+          title: input.title ?? `${installNames[input.method]} could not install ${Brand.name}`,
           detail,
           command: (input.displayCommand ?? input.command).join(" "),
-          retry: input.retry ?? "Fix the issue above, then run opencode upgrade again.",
+          retry: input.retry ?? `Fix the issue above, then run ${Brand.cli} upgrade again.`,
         },
         cause === undefined ? undefined : { cause },
       )
@@ -541,8 +555,8 @@ const make = Effect.gen(function* () {
             method,
             command: ["curl", "-fsSL", "-o", installer, "https://opencode.ai/v2/install"],
             displayCommand: ["curl", "-fsSL", "https://opencode.ai/v2/install"],
-            title: "Could not download the OpenCode installer",
-            retry: "Check your network, then run opencode upgrade again.",
+            title: `Could not download the ${Brand.name} installer`,
+            retry: `Check your network, then run ${Brand.cli} upgrade again.`,
           })
           return yield* retaining(
             method,
@@ -550,7 +564,7 @@ const make = Effect.gen(function* () {
               method,
               command: [bash, installer, "--version", version, "--no-modify-path"],
               displayCommand: ["opencode", "upgrade", version, "--method", "curl"],
-              title: "The OpenCode installer failed",
+              title: `The ${Brand.name} installer failed`,
             }),
           )
         }
@@ -579,9 +593,9 @@ const make = Effect.gen(function* () {
           ? cause
           : new UpgradeError(
               {
-                title: "Could not prepare the OpenCode upgrade",
+                title: `Could not prepare the ${Brand.name} upgrade`,
                 detail: errorDetail(cause),
-                retry: "Fix the issue above, then run opencode upgrade again.",
+                retry: `Fix the issue above, then run ${Brand.cli} upgrade again.`,
               },
               { cause },
             ),
@@ -597,14 +611,18 @@ const make = Effect.gen(function* () {
     if (installed !== version)
       return yield* Effect.fail(
         new UpgradeError({
-          title: `${installNames[method]} did not update this copy of OpenCode`,
+          title: `${installNames[method]} did not update this copy of ${Brand.name}`,
           detail: `${installNames[method]} reported success, but ${executable} is still version ${installed ?? "unknown"}.`,
-          retry: `Update the copy at ${executable} with the package manager that installed it, then run opencode upgrade again.`,
+          retry: `Update the copy at ${executable} with the package manager that installed it, then run ${Brand.cli} upgrade again.`,
         }),
       )
   })
 
   const inspect = Effect.fnUntraced(function* () {
+    if (!supported()) {
+      yield* Effect.logInfo("update check skipped", { reason: "supertia-no-self-update" })
+      return undefined
+    }
     if (OPENCODE_LOCAL || ["1", "true"].includes(process.env.OPENCODE_DISABLE_AUTOUPDATE?.toLowerCase() ?? "")) {
       yield* Effect.logInfo("update check skipped", {
         reason: OPENCODE_LOCAL ? "local-install" : "disabled",
@@ -648,6 +666,7 @@ const make = Effect.gen(function* () {
   })
 
   const apply = Effect.fn("cli.updater.apply")(function* (version: string) {
+    if (!supported()) return yield* Effect.fail(new Error(noSelfUpdate()))
     if (yield* install(version)) return
     const error = yield* managed(version)
     return yield* Effect.fail(
@@ -660,10 +679,11 @@ const make = Effect.gen(function* () {
   })
 
   const check = Effect.fn("cli.updater.check")(function* () {
+    if (!supported()) return { type: "unavailable" as const, message: noSelfUpdate() }
     if (OPENCODE_LOCAL)
       return {
         type: "unavailable" as const,
-        message: "This build runs from a source checkout. Use an installed OpenCode release to check for updates.",
+        message: `This build runs from a source checkout. Use an installed ${Brand.name} release to check for updates.`,
       }
     const detected = yield* method()
     if (!detected && installedOwner) {

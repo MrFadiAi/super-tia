@@ -5,8 +5,8 @@
   "type": "module",
   "license": "MIT",
   "bin": {
-    "opencode": "./bin/opencode.cjs",
-    "opencode2": "./bin/opencode2.cjs"
+    "supertia": "./bin/supertia.cjs",
+    "supertia2": "./bin/supertia2.cjs"
   },
   "files": [
     "bin"
@@ -30,11 +30,13 @@
     "@clack/core": "1.0.0-alpha.1",
     "@clack/prompts": "1.0.0-alpha.1",
     "@effect/platform-node": "catalog:",
+    "@opencode/brand": "workspace:*",
     "@opencode/client": "workspace:*",
     "@opencode/plugin": "workspace:*",
     "@opencode/pty": "0.6.0",
     "@opencode/schema": "workspace:*",
     "@opencode/server": "workspace:*",
+    "@opencode/supertia": "workspace:*",
     "@opencode/tui": "workspace:*",
     "@opencode/util": "workspace:*",
     "@opentui/core": "catalog:",

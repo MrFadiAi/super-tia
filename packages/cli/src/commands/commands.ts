@@ -1,8 +1,10 @@
 import { Argument, Flag, GlobalFlag } from "effect/cli"
+import { Brand } from "@opencode/brand/brand"
 import { Schema } from "effect"
 import { CliFlag } from "../framework/flag"
 import { Spec } from "../framework/spec"
 import { parseServerURL } from "../services/service-urls"
+import * as Supertia from "./supertia"
 import { Updater } from "../services/updater"
 
 export const PrintLogs = GlobalFlag.Setting("print-logs")({
@@ -46,9 +48,15 @@ const serverURLFlag = (description: string) =>
   )
 
 const PermissionParams = {
-  auto: Flag.Boolean("auto").pipe(
-    Flag.withDescription("Auto-approve permissions that are not explicitly denied"),
-    Flag.withDefault(false),
+  auto: CliFlag.optionalValue("auto", "patterns").pipe(
+    Flag.withDescription(
+      "Auto-approve permissions without asking; pass a comma-separated pattern list of action names (exact, or a prefix ending in *) to approve only matching actions",
+    ),
+  ),
+  tiaScope: CliFlag.optionalValue("tia-scope", "patterns").pipe(
+    Flag.withDescription(
+      "Run-scoped write consent for TIA Portal tools: comma-separated action patterns (exact, or a prefix ending in *) that this run consents to up front, so out-of-root TIA asks matching them are approved instead of rejected headless",
+    ),
   ),
   yolo: Flag.Boolean("yolo").pipe(Flag.withDefault(false), Flag.withHidden),
   dangerouslySkipPermissions: Flag.Boolean("dangerously-skip-permissions").pipe(
@@ -69,13 +77,14 @@ const LoginParams = {
   ),
 }
 
-const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "opencode", {
-  description: "OpenCode command line interface",
+// The build defines OPENCODE_CLI_NAME; a run from the source tree falls back to the brand.
+const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : Brand.cli, {
+  description: `${Brand.name} command line interface`,
   params: {
     ...ServerParams,
     ...PermissionParams,
     directory: Argument.String("directory").pipe(
-      Argument.withDescription("Directory to start OpenCode in"),
+      Argument.withDescription(`Directory to start ${Brand.name} in`),
       Argument.optional,
     ),
     continue: Flag.Boolean("continue").pipe(
@@ -92,7 +101,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
   },
   commands: [
     Spec.make("upgrade", {
-      description: "Upgrade OpenCode to the latest or a specific version",
+      description: `Upgrade ${Brand.name} to the latest or a specific version`,
       aliases: ["update"],
       params: {
         target: Argument.String("target").pipe(
@@ -107,7 +116,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("uninstall", {
-      description: "Uninstall OpenCode, keeping session data, configuration, and state",
+      description: `Uninstall ${Brand.name}, keeping session data, configuration, and state`,
       params: {
         dryRun: Flag.Boolean("dry-run").pipe(
           Flag.withDescription("Show what would be removed without removing"),
@@ -254,6 +263,9 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       globalFlags: ServerFlags,
       params: LoginParams,
     }),
+    // Super Tia's own commands: the roll-out and the TIA Portal worker.
+    Supertia.Merge,
+    Supertia.Tia,
     Spec.make("mcp", {
       description: "Manage MCP (Model Context Protocol) servers",
       commands: [
@@ -417,7 +429,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("run", {
-      description: "Run OpenCode with a message",
+      description: `Run ${Brand.name} with a message`,
       globalFlags: ServerFlags,
       params: {
         message: Argument.String("message").pipe(

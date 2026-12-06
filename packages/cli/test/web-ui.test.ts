@@ -8,6 +8,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { brotliCompressSync } from "node:zlib"
+import { createHash } from "node:crypto"
 import { WebUi } from "../src/services/web-ui"
 import { it } from "../../core/test/lib/effect"
 
@@ -232,6 +233,30 @@ describe("web UI", () => {
           expect(yield* Effect.promise(() => legacy.text())).toContain("embedded")
         }),
       ).pipe(Effect.provide(NodeFileSystem.layer)),
+    )
+  })
+
+  // A page built on Windows can end its lines with CRLF. The browser turns CR and CRLF into LF before it hashes an
+  // inline script, so the server must hash what the browser runs, or the theme preload is blocked.
+  test("allows the inline theme script however the page's lines end", async () => {
+    const script = ";(function () {\n  var key = 'opencode-theme-id'\n  document.documentElement.dataset.theme = key\n})()"
+    const allowed = `'sha256-${createHash("sha256").update(script).digest("base64")}'`
+
+    await Promise.all(
+      ["\n", "\r\n", "\r"].map((newline) =>
+        Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const html = `<html><head>${newline}<script id="oc-theme-preload-script">${script.replaceAll("\n", newline)}</script>${newline}</head><body>theme</body></html>`
+              const transform = yield* WebUi.handler({ assets: { "index.html": html } })
+              const http = yield* NodeHttpServer.make(createServer, { host: "127.0.0.1", port: 0 })
+              yield* http.serve(transform(Effect.succeed(HttpServerResponse.empty({ status: 404 }))))
+              const response = yield* Effect.promise(() => fetch(`${HttpServer.formatAddress(http.address)}/`))
+              expect(response.headers.get("content-security-policy")).toContain(allowed)
+            }),
+          ).pipe(Effect.provide(NodeFileSystem.layer)),
+        ),
+      ),
     )
   })
 })

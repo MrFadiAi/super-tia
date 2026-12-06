@@ -3,7 +3,11 @@ import path from "node:path"
 import { collectFiles } from "./files"
 
 const forbidden = [
-  "@napi-rs/canvas",
+  // The canvas module by how it is loaded, not by its bare name: unpdf, which reads the PDFs of the documentation
+  // search, carries the text "@napi-rs/canvas is not available in this environment" for its fallback.
+  'import("@napi-rs/canvas")',
+  'require("@napi-rs/canvas")',
+  'from "@napi-rs/canvas"',
   "@fontsource/commit-mono",
   "@fontsource/noto-sans",
   "SimulationPng",

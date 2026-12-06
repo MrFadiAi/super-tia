@@ -61,7 +61,7 @@ export default Runtime.handler(Commands, (input) =>
       },
     }).pipe(
       Effect.tapError(() =>
-        Effect.promise(() => preflight.fail("OpenCode update could not start the new background service")),
+        Effect.promise(() => preflight.fail("Super Tia update could not start the new background service")),
       ),
     )
     const session = Option.getOrUndefined(input.session)
@@ -130,7 +130,8 @@ export default Runtime.handler(Commands, (input) =>
         sessionID: sessionExists ? session : undefined,
         newSessionID: sessionExists ? undefined : session,
         prompt: Option.getOrUndefined(input.prompt),
-        auto: input.auto || input.yolo || input.dangerouslySkipPermissions,
+        // The interactive UI stays on bare-boolean auto; a pattern value is run-only.
+        auto: Option.getOrUndefined(input.auto) === true || input.yolo || input.dangerouslySkipPermissions,
       },
       config: {
         path: config.path,

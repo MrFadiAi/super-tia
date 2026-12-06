@@ -6,6 +6,19 @@ import { ServerConnection } from "../../services/server-connection"
 export default Runtime.handler(Commands.commands.run, (input) =>
   Effect.gen(function* () {
     const { reportRunError, runNonInteractive } = yield* Effect.promise(() => import("../../run/run"))
+    // Bare `--auto` (or --yolo / --dangerously-skip-permissions) approves every non-required
+    // permission; a value lists comma-separated action patterns that alone may be auto-approved.
+    const requested = Option.getOrUndefined(input.auto)
+    const tiaScope = Option.getOrUndefined(input.tiaScope)
+    const auto =
+      requested === true || input.yolo || input.dangerouslySkipPermissions
+        ? true
+        : typeof requested === "string"
+          ? requested
+              .split(",")
+              .map((pattern) => pattern.trim())
+              .filter(Boolean)
+          : false
     // A one-off run uses the background service when it is already up, but never leaves a new one running.
     const server = yield* ServerConnection.resolve({ autostart: false }).pipe(
       Effect.tapError((error) => Effect.logError("run could not resolve its server", { cause: error })),
@@ -31,7 +44,10 @@ export default Runtime.handler(Commands.commands.run, (input) =>
           title: Option.getOrUndefined(input.title),
           archived: input.archived,
           thinking: input.thinking,
-          auto: input.auto || input.yolo || input.dangerouslySkipPermissions,
+          auto,
+          tiaScope: typeof tiaScope === "string"
+            ? tiaScope.split(",").map((pattern) => pattern.trim()).filter(Boolean)
+            : undefined,
         },
         controller.signal,
       ).then(() => resume(Effect.void))

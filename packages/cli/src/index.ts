@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 
+// First, so that SUPERTIA_* variables are in place before any module reads an OPENCODE_* one.
+import "@opencode/brand/env-alias"
 import { ensurePluginRuntime } from "@opencode/plugin/runtime"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Cause, Effect } from "effect"
@@ -74,6 +76,20 @@ const Handlers = Runtime.handlers(Commands, {
     add: () => import("./commands/handlers/mcp/add"),
     auth: () => import("./commands/handlers/mcp/auth"),
     logout: () => import("./commands/handlers/mcp/logout"),
+  },
+  merge: {
+    list: () => import("./commands/handlers/merge/list"),
+    init: () => import("./commands/handlers/merge/init"),
+    snapshot: () => import("./commands/handlers/merge/snapshot"),
+    diff: () => import("./commands/handlers/merge/diff"),
+    plan: () => import("./commands/handlers/merge/plan"),
+    sync: () => import("./commands/handlers/merge/sync"),
+    rollback: () => import("./commands/handlers/merge/rollback"),
+    action: () => import("./commands/handlers/merge/action"),
+  },
+  tia: {
+    approve: () => import("./commands/handlers/tia/approve"),
+    doctor: () => import("./commands/handlers/tia/doctor"),
   },
   plugin: {
     list: () => import("./commands/handlers/plugin/list"),

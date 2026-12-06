@@ -91,7 +91,9 @@ function cspForHtml(body: string) {
   const match = body.match(
     /<script\b(?![^>]*\bsrc\s*=)[^>]*\bid=(["'])oc-theme-preload-script\1[^>]*>([\s\S]*?)<\/script>/i,
   )
-  return csp(match ? createHash("sha256").update(match[2]).digest("base64") : "")
+  // The browser turns CR and CRLF into LF before it hashes an inline script, as the HTML parser does with every
+  // line ending; the hash must cover what it runs.
+  return csp(match ? createHash("sha256").update(match[2].replace(/\r\n?/g, "\n")).digest("base64") : "")
 }
 
 export * as WebUi from "./web-ui"

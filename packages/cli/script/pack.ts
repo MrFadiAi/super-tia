@@ -4,7 +4,7 @@ import pkg from "../package.json"
 import { Script } from "@opencode/script"
 import { archiveDir, npmDir } from "@opencode/script/pack"
 import { existsSync } from "fs"
-import { chmod, mkdir, rm, utimes } from "node:fs/promises"
+import { chmod, cp, mkdir, rm, utimes } from "node:fs/promises"
 import path from "node:path"
 
 // Packs the built CLI (dist/) into npm tarballs in dist/npm and standalone archives in dist/archives at
@@ -18,9 +18,9 @@ await mkdir(archiveDir, { recursive: true })
 await packDistribution({
   root,
   name: pkg.name,
-  command: "opencode",
-  legacyCommand: "opencode2",
-  binary: "opencode",
+  command: "supertia",
+  legacyCommand: "supertia2",
+  binary: "supertia",
   packagePrefix: "@opencode/cli-",
   archive: (target) => target.startsWith("linux-"),
 })
@@ -28,8 +28,8 @@ if (existsSync(path.join(root, "node"))) {
   await packDistribution({
     root: path.join(root, "node"),
     name: "@opencode/cli-node",
-    command: "opencode2-node",
-    binary: "opencode2-node",
+    command: "supertia2-node",
+    binary: "supertia2-node",
     packagePrefix: "@opencode/cli-node-",
     archive: () => true,
   })
@@ -91,6 +91,11 @@ async function packDistribution(input: {
     ),
   )
 
+  // Super Tia's TIA Portal worker travels with the CLI of Windows, next to its binary.
+  for (const name of Object.keys(binaries).filter((name) => name.includes("-windows-"))) {
+    await addWorker(`${input.root}/${name.replace("@opencode/", "")}`)
+  }
+
   await Promise.all(Object.keys(binaries).map((name) => pack(`${input.root}/${name.replace("@opencode/", "")}`)))
   await pack(`${input.root}/${input.name}`)
   await Promise.all(
@@ -105,6 +110,24 @@ async function packDistribution(input: {
         ),
       ),
   )
+}
+
+// What never ships of the worker folder: TIA Portal's own DLLs come from the installed TIA Portal, and nobody
+// debugs the shipped worker.
+const shipped = (file: string) => !/Siemens\.Engineering/i.test(file) && !/\.pdb$/i.test(file)
+
+// The package of the Windows binary gets the built worker in bin/worker, where the CLI looks for it (worker/
+// beside its program); the postinstall copies it beside the launcher.
+async function addWorker(directory: string) {
+  // The published worker when there is one (a host with the .NET runtime inside), else the ordinary build.
+  const arm64 = /-arm64$/.test(directory.replaceAll("\\", "/"))
+  const published = path.join(dir, "..", "..", "worker", "publish", arm64 ? "win-arm64" : "win-x64")
+  const source = existsSync(path.join(published, "SuperTia.McpServer.exe")) ? published : path.join(dir, "..", "..", "worker", "bin", "Release")
+  const starter = path.join(source, "SuperTia.Worker.exe")
+  if (!existsSync(starter)) throw new Error(`The TIA Portal worker was not built: ${starter} is missing (dotnet build worker/SuperTia.Worker.sln -c Release)`)
+  const dest = path.join(directory, "bin", "worker")
+  await rm(dest, { recursive: true, force: true })
+  await cp(source, dest, { recursive: true, filter: shipped })
 }
 
 async function pack(directory: string) {

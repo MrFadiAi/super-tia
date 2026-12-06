@@ -15,6 +15,7 @@ import {
 import { SessionMessage } from "@opencode/schema/session-message"
 import { EOL } from "node:os"
 import { toolOutputText, type MiniToolPart } from "@opencode/tui/mini/tool"
+import { inScope, isTiaAction } from "@opencode/supertia/policy"
 import { UI } from "./ui"
 
 type Input = {
@@ -27,7 +28,9 @@ type Input = {
   model?: ModelRef
   thinking: boolean
   format: "default" | "json"
-  auto: boolean
+  auto: boolean | string[]
+  /** Run-scoped TIA Portal write consent declared at run start (`--tia-scope`); patterns are exact action names or prefixes ending in `*`. */
+  tiaScope?: string[]
   /** The server is private to this run, so MCP input requests in its location are this run's too. */
   standalone: boolean
   /** Aborted on SIGINT or SIGTERM: the run cancels its Session and background jobs, then returns. */
@@ -69,7 +72,7 @@ export async function runNonInteractivePrompt(input: Input) {
   if ((await stream.next()).done) throw new Error("Event stream disconnected before prompt admission")
 
   const messageID = SessionMessage.ID.create()
-  const render = renderer(input)
+  const render = renderer(input, messageID)
   const state = {
     phase: "running" as "running" | "settled" | "cancelling",
     promoted: false,
@@ -94,14 +97,36 @@ export async function runNonInteractivePrompt(input: Input) {
     return result
   }
 
+  // Non-interactive runs cannot ask; every rejection here is a step the model had to skip.
+  let rejected = 0
+  const reportRejected = () => {
+    if (rejected === 0) return
+    UI.println(
+      UI.Style.TEXT_DIM +
+        `${rejected} action(s) rejected (non-interactive); rerun with --auto or approve in the app` +
+        UI.Style.TEXT_NORMAL,
+    )
+  }
+
   const replyPermission = async (request: PermissionRequest) => {
-    const approve = input.auto && request.metadata?.required !== true
-    if (!approve)
+    const tiaScopeAuto = Array.isArray(input.tiaScope) && isTiaAction(request.action) && inScope(request.action, input.tiaScope)
+    const auto =
+      input.auto === true ||
+      (Array.isArray(input.auto) && actionAllowed(request.action, input.auto)) ||
+      tiaScopeAuto
+    const approve = auto && request.metadata?.required !== true
+    if (approve)
+      UI.println(
+        UI.Style.TEXT_DIM + `auto-approved ${request.action} (${request.resources.join(", ")})` + UI.Style.TEXT_NORMAL,
+      )
+    else {
+      rejected++
       UI.println(
         UI.Style.TEXT_WARNING_BOLD + "!",
         UI.Style.TEXT_NORMAL +
           `permission requested: ${request.action} (${request.resources.join(", ")}); auto-rejecting`,
       )
+    }
     await input.client.permission
       .reply({
         sessionID: request.sessionID,
@@ -298,14 +323,21 @@ export async function runNonInteractivePrompt(input: Input) {
     // Requests failing during or after cancellation (e.g. the private server shutting down) are ignored.
     if (!settled) {
       running.catch(() => {})
-      return await cancel().catch(() => {})
+      await cancel().catch(() => {})
+      await render.finalize().catch(() => {})
+      reportRejected()
+      return
     }
     state.phase = "settled"
     await render.reconcile(settled.messages)
+    // The phase gate drops events that arrive after the run settles; make sure the last assistant
+    // message's final text still reaches stdout even if it only landed in storage during settling.
+    await render.finalize(settled.messages)
     const error = finalError(settled, state)
     if (!error) return
     process.exitCode = 1
     render.error(error)
+    reportRejected()
   } finally {
     controller.abort()
     void stream.return?.(undefined).catch(() => {})
@@ -359,7 +391,7 @@ async function projectedMessages(client: OpenCodeClient, sessionID: string, mess
   }
 }
 
-function renderer(input: Input) {
+function renderer(input: Input, promptID: string) {
   const starts = new Map<string, { id: string; timestamp: number }>()
   const tools = new Map<string, Tool>()
   const steps = new Map<string, "started" | "ended">()
@@ -642,6 +674,31 @@ function renderer(input: Input) {
           })
       }
     },
+
+    // The last assistant message's final text is the run's answer; the safety net prints it if no
+    // earlier path did (live render, or reconcile over the projection snapshot taken at settle time).
+    finalize: async (fallback: SessionMessageInfo[] = []) => {
+      const projection = await projectedMessages(input.client, input.sessionID, promptID).catch(() => undefined)
+      const messages = projection?.messages ?? fallback
+      const last = messages.findLast((message) => message.type === "assistant")
+      if (!last) return
+      const texts = last.content.flatMap((item) => (item.type === "text" ? [item.text] : []))
+      const final = texts.at(-1)
+      if (!final) return
+      const timestamp = last.time.completed ?? last.time.created
+      // `text` deduplicates against everything already printed, so this only prints the missing rest.
+      text(
+        {
+          kind: "text",
+          id: projectedPartID(last.id, `text-${texts.length - 1}`),
+          messageID: last.id,
+          ordinal: texts.length - 1,
+          text: final,
+        },
+        timestamp,
+        timestamp,
+      )
+    },
   }
 }
 
@@ -665,4 +722,11 @@ function partID(eventID: string) {
 
 function projectedPartID(messageID: string, part: string) {
   return `prt_${messageID.replace(/^msg_/, "")}_${part}`
+}
+
+/** `--auto` patterns: an exact action name, or a prefix when the pattern ends in `*`. */
+function actionAllowed(action: string, patterns: string[]) {
+  return patterns.some((pattern) =>
+    pattern.endsWith("*") ? action.startsWith(pattern.slice(0, -1)) : action === pattern,
+  )
 }

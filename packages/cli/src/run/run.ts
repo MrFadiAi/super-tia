@@ -8,7 +8,7 @@ import path from "node:path"
 import { readStdin, readStdinIfReady } from "../util/io"
 import { ServerConnection } from "../services/server-connection"
 import { createWorktreeLocation, parseSessionTargetModel, resolveSessionTarget } from "../session-target"
-import { toolInlineInfo } from "@opencode/tui/mini/tool"
+import { toolInlineInfo, toolOutputText } from "@opencode/tui/mini/tool"
 import { runNonInteractivePrompt } from "./noninteractive"
 import { UI } from "./ui"
 import { Env } from "../env"
@@ -28,7 +28,8 @@ export type RunCommandInput = {
   title?: string
   archived?: boolean
   thinking?: boolean
-  auto?: boolean
+  auto?: boolean | string[]
+  tiaScope?: string[]
 }
 
 type FilePart = { text: string } | { attachment: { uri: string; name: string } }
@@ -117,6 +118,16 @@ async function execute(input: RunCommandInput, prepared: Prepared, endpoint: End
     return undefined
   })
   if (!target) return
+  if (input.format === "default") {
+    const reused = input.continue && target.resume
+    UI.println(
+      UI.Style.TEXT_DIM +
+        (reused
+          ? `continuing ${target.session.id}${target.session.title ? ` — ${target.session.title}` : ""}`
+          : `session ${target.session.id}`) +
+        UI.Style.TEXT_NORMAL,
+    )
+  }
   const title =
     !target.resume && input.title !== undefined
       ? input.title || prepared.message.slice(0, 50) + (prepared.message.length > 50 ? "..." : "")
@@ -138,6 +149,7 @@ async function execute(input: RunCommandInput, prepared: Prepared, endpoint: End
     thinking: input.thinking ?? false,
     format: input.format,
     auto: input.auto ?? false,
+    tiaScope: input.tiaScope,
     standalone: input.server.standalone ?? false,
     signal,
     renderTool: (part) => renderTool(part, target.location.directory),
@@ -209,11 +221,28 @@ async function renderTool(part: SessionMessageAssistantTool, directory: string) 
     UI.empty()
     return
   }
+  // Tools without a display rule fall back to `${name} Unknown` or `${name} ${JSON.stringify(input)}`;
+  // show the tool name with a snippet of its output instead of the JSON dump.
+  if (isGenericTitle(info.title)) {
+    const output = part.state.status === "completed" ? toolOutputText(part.name, part.state.content) : ""
+    const snippet = output.split("\n", 1)[0]?.trim().slice(0, 120) ?? ""
+    UI.println(
+      UI.Style.TEXT_NORMAL + info.icon,
+      UI.Style.TEXT_NORMAL + part.name,
+      snippet ? UI.Style.TEXT_DIM + snippet + UI.Style.TEXT_NORMAL : "",
+    )
+    return
+  }
   UI.println(
     UI.Style.TEXT_NORMAL + info.icon,
     UI.Style.TEXT_NORMAL + info.title,
     info.description ? UI.Style.TEXT_DIM + info.description + UI.Style.TEXT_NORMAL : "",
   )
+}
+
+/** Tools without a display rule are titled `${name} Unknown` or `${name} ${JSON.stringify(input)}`. */
+function isGenericTitle(title: string) {
+  return title.endsWith(" Unknown") || title.includes(` {"`)
 }
 
 async function renderToolError(part: SessionMessageAssistantTool, directory: string) {

@@ -33,7 +33,8 @@ const sourceAssets = Effect.fnUntraced(function* () {
       Effect.fnUntraced(function* (file) {
         const target = path.join(root, file)
         if ((yield* fs.stat(target)).type === "Directory") return
-        return [file, target] as const
+        // A request names an asset with forward slashes, also where the file system writes backslashes.
+        return [file.split(path.sep).join("/"), target] as const
       }),
       { concurrency: "unbounded" },
     )).filter((asset) => asset !== undefined),

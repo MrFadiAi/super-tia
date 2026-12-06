@@ -15,6 +15,7 @@ import {
   type DiffSource,
   type ToolInput,
 } from "./tool"
+import { Brand } from "@opencode/brand/brand"
 
 const RetryMeta = "opencode/retry"
 
@@ -156,7 +157,7 @@ export function failure(state: TurnState) {
   if (error?.type === "provider.auth") return new ACPError.AuthRequiredError()
   if (error && error.type !== "aborted" && error.type !== "provider.content-filter") {
     return new ACPError.ServiceFailureError({
-      safeMessage: error.message || "OpenCode prompt failed",
+      safeMessage: error.message || `${Brand.name} prompt failed`,
       service: "session",
       errorName: error.type,
       status: error.status,

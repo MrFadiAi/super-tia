@@ -83,6 +83,13 @@ describe("upgrade command", () => {
   })
 })
 
+test("does not update itself unless SUPERTIA_AUTOUPDATE is on", async () => {
+    const result = await cli([], { SUPERTIA_AUTOUPDATE: "0" })
+    expect(result.exitCode).toBe(0)
+    expect(result.events).toEqual([])
+    expect(result.stdout).toContain("Super Tia does not update itself")
+  })
+
 async function cli(args: string[], env: Record<string, string> = {}, entry = "fixture/upgrade.ts") {
   const root = await mkdtemp(path.join(os.tmpdir(), "opencode-upgrade-"))
   try {
@@ -98,6 +105,8 @@ async function cli(args: string[], env: Record<string, string> = {}, entry = "fi
           XDG_CACHE_HOME: path.join(root, "cache"),
           XDG_STATE_HOME: path.join(root, "state"),
           OPENCODE_DISABLE_AUTOUPDATE: "1",
+          // The upgrade flow stays available to a user who turns self-update on.
+          SUPERTIA_AUTOUPDATE: "1",
           ...env,
         },
         stdout: "pipe",
@@ -113,7 +122,7 @@ async function cli(args: string[], env: Record<string, string> = {}, entry = "fi
       .split("\n")
       .filter((line) => line.startsWith("EVENT "))
       .map((line) => JSON.parse(line.slice(6)))
-    expect(await Bun.file(path.join(root, "state", "opencode", "service-local.json")).exists()).toBe(false)
+    expect(await Bun.file(path.join(root, "state", "supertia", "service-local.json")).exists()).toBe(false)
     return { stdout, stderr, exitCode, events }
   } finally {
     await rm(root, { recursive: true, force: true })

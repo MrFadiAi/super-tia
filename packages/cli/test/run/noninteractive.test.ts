@@ -42,6 +42,16 @@ function prompted(inboxID: string): V2Event {
   }
 }
 
+function permissionAsked(id: string, action: string, resources: string[], metadata?: Record<string, unknown>): V2Event {
+  return {
+    id: `evt_${id}`,
+    created: 1,
+    type: "permission.asked",
+    location,
+    data: { id, sessionID: "ses_1", action, resources, ...(metadata ? { metadata } : {}) },
+  }
+}
+
 function settled(outcome: "success" | "interrupted" = "success"): V2Event {
   if (outcome === "interrupted")
     return {
@@ -257,7 +267,8 @@ function successfulGrep(inboxID: string): V2Event[] {
 async function run(input: {
   turn: (inboxID: string) => V2Event[]
   pendingForms?: FormInfo[]
-  auto?: boolean
+  auto?: boolean | string[]
+  tiaScope?: string[]
   standalone?: boolean
   format?: "default" | "json"
   cancel?: (input: { sessionID: string; formID: string }) => Promise<void>
@@ -341,6 +352,7 @@ async function run(input: {
     thinking: false,
     format: input.format ?? "default",
     auto: input.auto ?? false,
+    tiaScope: input.tiaScope,
     standalone: input.standalone ?? false,
     signal: input.signal ?? new AbortController().signal,
     renderTool: input.renderTool ?? (() => Promise.resolve()),
@@ -906,26 +918,8 @@ describe("runNonInteractivePrompt", () => {
       auto: true,
       turn: (id) => [
         prompted(id),
-        {
-          id: "evt_perm_normal",
-          created: 1,
-          type: "permission.asked",
-          location,
-          data: { id: "per_normal", sessionID: "ses_1", action: "read", resources: [".env"] },
-        },
-        {
-          id: "evt_perm_required",
-          created: 2,
-          type: "permission.asked",
-          location,
-          data: {
-            id: "per_req",
-            sessionID: "ses_1",
-            action: "shell",
-            resources: ["git push"],
-            metadata: { required: true },
-          },
-        },
+        permissionAsked("per_normal", "read", [".env"]),
+        permissionAsked("per_req", "shell", ["git push"], { required: true }),
         settled(),
       ],
     })
@@ -933,5 +927,139 @@ describe("runNonInteractivePrompt", () => {
     expect(sdk.permission.reply).toHaveBeenCalledWith(
       expect.objectContaining({ sessionID: "ses_1", requestID: "per_req", decision: "reject" }),
     )
+  })
+
+  test("--auto with patterns approves only matching actions and rejects the rest", async () => {
+    const output = await capture({
+      auto: ["read", "glob_*"],
+      turn: (id) => [
+        prompted(id),
+        permissionAsked("per_read", "read", [".env"]),
+        permissionAsked("per_glob", "glob_file", ["src"]),
+        permissionAsked("per_shell", "shell", ["git push"]),
+        settled(),
+      ],
+    })
+    expect(output.stderr).toContain("auto-approved read (.env)")
+    expect(output.stderr).toContain("auto-approved glob_file (src)")
+    expect(output.stderr).toContain("permission requested: shell (git push); auto-rejecting")
+    // A successful run does not append the rejection summary; only failed/aborted runs do.
+    expect(output.stderr).not.toContain("action(s) rejected")
+    expect(output.exitCode).toBe(0)
+  })
+
+  test("--tia-scope approves matching TIA actions headless without --auto", async () => {
+    const output = await capture({
+      tiaScope: ["tia-portal_update_block_logic"],
+      turn: (id) => [
+        prompted(id),
+        permissionAsked("per_tia", "tia-portal_update_block_logic", ["*"]),
+        permissionAsked("per_shell", "shell", ["git push"]),
+        settled(),
+      ],
+    })
+    expect(output.stderr).toContain("auto-approved tia-portal_update_block_logic")
+    expect(output.stderr).toContain("permission requested: shell (git push); auto-rejecting")
+    expect(output.exitCode).toBe(0)
+  })
+
+  test("--tia-scope approves prefix patterns and never required asks", async () => {
+    const output = await capture({
+      tiaScope: ["tia-portal_update_*"],
+      turn: (id) => [
+        prompted(id),
+        permissionAsked("per_upd", "tia-portal_update_block_logic", ["*"]),
+        permissionAsked("per_other", "tia-portal_compile_check", ["*"]),
+        permissionAsked("per_req", "tia-portal_update_tag", ["*"], { required: true }),
+        settled(),
+      ],
+    })
+    expect(output.stderr).toContain("auto-approved tia-portal_update_block_logic")
+    expect(output.stderr).toContain("permission requested: tia-portal_compile_check")
+    expect(output.stderr).toContain("permission requested: tia-portal_update_tag")
+    expect(output.exitCode).toBe(0)
+  })
+
+  test("a failed run after auto-rejections reports them after the error", async () => {
+    const output = await capture({
+      format: "json",
+      turn: (id) => [prompted(id), permissionAsked("per_read", "read", [".env"]), settled()],
+      messages: (id) => [
+        idleMessage("failed"),
+        {
+          id: "msg_assistant",
+          type: "assistant",
+          agent: "build",
+          model: { providerID: "test", id: "test-model" },
+          content: [{ type: "text", text: "partial answer" }],
+          finish: "error",
+          time: { created: 2, completed: 3 },
+        },
+        { id, type: "user", text: "hello", time: { created: 1 } },
+      ],
+    })
+    expect(output.exitCode).toBe(1)
+    expect(jsonLines(output.stdout).at(-1)).toMatchObject({
+      type: "error",
+      error: { message: "Execution failed" },
+    })
+    expect(output.stderr).toContain("1 action(s) rejected (non-interactive); rerun with --auto or approve in the app")
+  })
+
+  test("prints a final answer that only landed in storage after the settle-time projection", async () => {
+    let reads = 0
+    const output = await capture({
+      format: "json",
+      turn: (id) => [prompted(id), settled()],
+      wait: () => Promise.resolve(),
+      messages: (id) => {
+        reads++
+        return [
+          idleMessage("succeeded"),
+          {
+            id: "msg_assistant",
+            type: "assistant",
+            agent: "build",
+            model: { providerID: "test", id: "test-model" },
+            content: reads === 1 ? [] : [{ type: "text", text: "final answer" }],
+            finish: "stop",
+            time: { created: 2, completed: 3 },
+          },
+          { id, type: "user", text: "hello", time: { created: 1 } },
+        ]
+      },
+    })
+    const events = jsonLines(output.stdout)
+    expect(events.filter((event) => event.type === "text")).toHaveLength(1)
+    expect(events.find((event) => event.type === "text")).toMatchObject({
+      part: expect.objectContaining({ text: "final answer" }),
+    })
+  })
+
+  test("prints a dropped final answer as a plain text block in default format", async () => {
+    let reads = 0
+    const output = await capture({
+      format: "default",
+      turn: (id) => [prompted(id), settled()],
+      wait: () => Promise.resolve(),
+      messages: (id) => {
+        reads++
+        return [
+          idleMessage("succeeded"),
+          {
+            id: "msg_assistant",
+            type: "assistant",
+            agent: "build",
+            model: { providerID: "test", id: "test-model" },
+            content: reads === 1 ? [] : [{ type: "text", text: "final answer" }],
+            finish: "stop",
+            time: { created: 2, completed: 3 },
+          },
+          { id, type: "user", text: "hello", time: { created: 1 } },
+        ]
+      },
+    })
+    expect(output.stdout.match(/final answer/g) ?? []).toHaveLength(1)
+    expect(output.stderr).toBe("")
   })
 })
