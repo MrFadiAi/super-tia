@@ -2,7 +2,7 @@
 
 Super Tia is one program for the terminal and the desktop: an AI agent that works with TIA Portal. You talk to it in a chat, it looks into the project that TIA Portal has open, explains and writes code, reviews it, and does the roll-out and the batch download.
 
-This page walks through the app from the first session on. The installation is in [INSTALL.md](INSTALL.md), the tools in [TOOLS.md](TOOLS.md), and TIA Portal's trust in [TIA-TRUST.md](TIA-TRUST.md).
+This page walks through the app from the first session on. The installation is in [INSTALL.md](INSTALL.md), the tools in [TOOLS.md](TOOLS.md), and TIA Portal's trust in [TIA-TRUST.md](TIA-TRUST.md). Deeper guides: [block-xml-authoring.md](block-xml-authoring.md) (editing and creating blocks by export XML), [hmi-guide.md](hmi-guide.md) (the HMI toolset's Unified/classic boundaries), and [online-and-values.md](online-and-values.md) (what "online" can and cannot read).
 
 ## A session and its project
 

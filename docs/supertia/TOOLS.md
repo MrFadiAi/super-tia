@@ -1,6 +1,16 @@
 # The tools of Super Tia
 
-Super Tia gives its agents the tools of its TIA Portal worker, one MCP server named `tia-portal`, and a few of its own. The names here are what the agent calls; in the list of MCP tools of the app they carry the server's name in front (`tia-portal_list_blocks`). The tools of the worker were read from the worker itself (`tools/list`), so their descriptions are the ones the agent reads.
+Super Tia gives its agents the tools of its TIA Portal worker, one MCP server named `tia-portal`, and a few of its own.
+
+> Hand-maintained: the descriptions here are read from the worker's `tools/list`, but the set changes as rounds land. Regenerate the descriptions with `SUPERTIA_WORKER=<build>/SuperTia.McpServer.exe bun tmp/tools-list.ts` and keep this file current. The names here are what the agent calls; in the list of MCP tools of the app they carry the server's name in front (`tia-portal_list_blocks`). The tools of the worker were read from the worker itself (`tools/list`), so their descriptions are the ones the agent reads.
+
+## Code Mode (scripts and automations)
+
+**Callable from Code Mode scripts and scheduled automations:** the read sections below ("Read the project", "Analysis of what was extracted", "Previews of writes", the roll-out reads), plus `worker_status`, `get_tia_version` and `scan_open_projects`. Scripts reach them as `await tools["tia-portal"].<tool>({ ... })`.
+
+**Direct chat only:** everything under "Write to the project", the download and PLC start/stop tools, the merge writes (`merge_sync`, `merge_rollback`, `merge_copy`, `merge_undo`, `merge_hmi_copy`, `merge_hmi_undo`, `merge_job_stop`), and `compile_check` — their preview → token → apply chain (and the trusted-root policy) stays the human-gated path.
+
+See `automations.md` for recipes and the 30-second script cap.
 
 ## Super Tia's own tools
 
@@ -18,7 +28,7 @@ Super Tia gives its agents the tools of its TIA Portal worker, one MCP server na
 | `search_docs` | Search the indexed documentation for excerpts with their source and page. `index_docs` first. |
 | `list_indexed_docs` | What the documentation index holds and how far an indexing run is. |
 
-## The tools of the worker (104)
+## The tools of the worker (126)
 
 How a call behaves:
 
@@ -53,7 +63,7 @@ Report whether the TIA Openness worker process is alive, which TIA version it wa
 
 Parameters: none
 
-### Read the project (25)
+### Read the project (31)
 
 #### `browse_hmi_screens`
 
@@ -72,6 +82,30 @@ Parameters: `projectPath`?, `plcName`?, `tiaVersion`?, `maxNodes`?, `skip`?, `de
 Export an HMI screen from the TIA Portal project to XML. Returns the full XML definition of the screen including layout, elements, bindings, and events. Use this to inspect screen structure, back up screens, or prepare modifications before re-importing.
 
 Parameters: `deviceName`, `screenName`, `projectPath`?, `tiaVersion`?
+
+#### `list_hmi_classic_tags`
+
+Read the tag tables of a CLASSIC HMI panel (WinCC Comfort, V16-era HmiTarget): tag name plus the PLC side each tag points at (connection, PLC tag, address) when the panel exposes it. Capped at 500 rows with an honest truncated flag. WinCC Unified panels refuse with a pointer to list_hmi_tags; a device that is not a classic panel answers with the reason. Read-only; the tracer uses these rows to search PLC code by the tag's PLC operand forms.
+
+#### `list_system_constants`
+Reads a PLC's system-constants table (name, value, data type), filtered and capped, so hard-coded hardware identifiers in code can be named.
+
+#### `protection_report`
+Read-only per-PLC security report for a live CPU: the full SZL security record (protection level and PUT/GET-related fields), the behavioral PUT/GET verdict (a probe read decides), run/stop, order code, know-how-protected block count and the external-writable tag share from the project. User names are reported; passwords are never read.
+
+#### `hmi_users_read`
+Read-only: the webserver, simple-webserver and OPC UA users of the project's devices with their permission structure. Per-item honest refusals where a feature is absent.
+
+#### `project_users_read`
+Read-only: the project users, roles and anonymous-user presence via the Umac configurator (TIA V17+; V16 refuses honestly). Names and structure only - passwords are never read.
+
+#### `list_hmi_tags`
+
+List the tags of one WinCC Unified HMI panel grouped by tag table, with the panel's HMI connections. A tag's connection names the PLC link it reads/writes; '<Internal tag>' marks an internal tag (no PLC link; it has a data type and a scope instead). WinCC Unified panels only (TIA Portal V18/V21): V16 has no WinCC Unified and classic HMI panels are refused with a clear error. Bounded: pass tableName to filter one tag table; the result reports truncation.
+
+#### `list_system_constants`
+
+Read a PLC's system-constants tables - the hardware identifiers TIA Portal generates (HW_LADDR, HW_ANY values, module addresses). Use it to name hard-coded literals found with search_code (for example the input 283 names the module it addresses). Read-only; no compile, no attach side effects. V16, V18 and V21.
 
 #### `export_plc_type`
 
@@ -205,7 +239,7 @@ Authoritative read/write locations for ONE PLC tag, from TIA's COMPILED cross-re
 
 Parameters: `tag`, `plcName`?, `projectPath`?, `tiaVersion`?
 
-### Write to the project (the agent asks first) (28)
+### Write to the project (the agent asks first) (34)
 
 Every tool here changes the project, a PLC or the configuration: the agent asks before it calls one.
 
@@ -223,7 +257,11 @@ Parameters: `operations`, `confirm`?, `safetyToken`?
 
 #### `archive_project`
 
-Archive the active TIA Portal project. Requires confirm=true and a safetyToken from preview_archive_project.
+Archive the active TIA Portal project. Requires confirm=true and a safetyToken from preview_archive_project. With allowClosedProject=true the .apNN must be closed everywhere (a scoped headless instance archives it; saveBeforeArchive is ignored) and the tool refuses when any running TIA Portal instance holds the project.
+
+#### `retrieve_project`
+
+Retrieve a .zapNN TIA Portal archive into a folder with a scoped headless instance (the retrieved project is closed afterwards). Requires confirm=true and a safetyToken from preview_retrieve_project. Refuses a missing/wrong-extension archive, a non-empty destination, or a destination already holding a same-named project; archives older than the worker's version are retrieved with upgrade.
 
 Parameters: `archiveDirectory`, `archiveName`, `mode`?, `saveBeforeArchive`?, `projectPath`?, `confirm`?, `safetyToken`?, `tiaVersion`?
 
@@ -250,6 +288,30 @@ Parameters: `deviceName`, `ipAddress`?, `subnetMask`?, `pnDeviceName`?, `subnetN
 Create a PLC block folder (group). The groupPath must be the FULL deterministic path ending in the NEW group name, e.g. 'PLC_1/Blocks/MyGroup' (root child) or 'PLC_1/Blocks/Parent/MyGroup' (nested); software units work too: 'PLC_1/Units/UnitName/Blocks/MyGroup'. First call WITHOUT confirm is a DRY RUN that verifies the parent exists and the name is free; call again with confirm=true to create.
 
 Parameters: `groupPath`, `confirm`?, `projectPath`?, `tiaVersion`?
+
+#### `create_hmi_screen`
+
+Create an EMPTY screen on a WinCC Unified panel. Requires confirm=true and a safetyToken from preview_create_hmi_screen. The screen is created without any items; item population is not available via Openness, and classic HMI compositions have no Create method (they refuse with an honest error).
+
+#### `create_hmi_tag`
+
+Create an HMI tag on a WinCC Unified panel. Requires confirm=true and a safetyToken from preview_create_hmi_tag. The connection of an external tag must already exist on the panel. No compile is needed afterwards; TIA Portal applies HMI tag changes directly. V16 and classic HMI panels are refused with an honest error.
+
+#### `delete_hmi_screen`
+
+Delete a screen from a WinCC Unified panel (HmiScreenBase.Delete). Requires confirm=true and a safetyToken from preview_delete_hmi_screen. WinCC Unified panels only; classic HMI screens are refused with an honest error. Deleting a screen can leave dangling navigation links; the Openness API cannot list them.
+
+#### `delete_hmi_tag`
+
+Delete an HMI tag from a WinCC Unified panel. Requires confirm=true and a safetyToken from preview_delete_hmi_tag. The screen usage found by the preview is informational, not a block. V16 and classic HMI panels are refused with an honest error.
+
+#### `duplicate_block`
+
+Duplicate a PLC block (native TIA copy: CreateFrom + rename). The copy's name must not exist yet - never replaces; a requested number is disclosed, never claimed (the result reports the actual number); know-how-protected sources refuse. Requires confirm=true and a safetyToken from preview_duplicate_block.
+
+#### `update_hmi_tag`
+
+Update an HMI tag on a WinCC Unified panel. Requires confirm=true and a safetyToken from preview_update_hmi_tag. Rename is not supported (delete and recreate instead). No compile is needed afterwards. V16 and classic HMI panels are refused with an honest error.
 
 #### `create_project`
 
@@ -377,7 +439,7 @@ Update a PLC user constant data type or value. Requires confirm=true and a safet
 
 Parameters: `tableName`, `name`, `plcName`?, `folderPath`?, `dataType`?, `value`?, `confirm`?, `safetyToken`?, `projectPath`?, `tiaVersion`?
 
-### Previews of writes (20)
+### Previews of writes (26)
 
 #### `preview_add_network_device`
 
@@ -387,7 +449,15 @@ Parameters: `typeIdentifier`, `deviceName`, `deviceItemName`?, `projectPath`?, `
 
 #### `preview_archive_project`
 
-Preview archiving the active TIA Portal project and return a short-lived safetyToken. Pass the token to archive_project after reviewing the preview.
+Preview archiving the active TIA Portal project and return a short-lived safetyToken. Pass the token to archive_project after reviewing the preview. Warns when the project has unsaved changes (saveBeforeArchive semantics) and refuses honestly when no TIA Portal instance is running unless allowClosedProject=true.
+
+#### `preview_retrieve_project`
+
+Preview retrieving a .zapNN TIA Portal archive into a folder and return a short-lived safetyToken. A scoped headless instance performs the retrieve and closes the project afterwards; the .zap must not be open anywhere and the destination folder must be fresh.
+
+#### `list_global_library`
+
+List the type entries of a global library (.alNN), read-only: name, comment, author, guid, versions per type and the master-copy folders. Opens read-only; V16 libraries open with upgrade on newer workers.
 
 Parameters: `archiveDirectory`, `archiveName`, `mode`?, `saveBeforeArchive`?, `projectPath`?, `tiaVersion`?
 
@@ -450,6 +520,30 @@ Parameters: `tableName`, `plcName`?, `folderPath`?, `projectPath`?, `tiaVersion`
 Preview deleting a PLC user constant and return a short-lived safetyToken. Pass the token to delete_user_constant after reviewing the preview.
 
 Parameters: `tableName`, `name`, `plcName`?, `folderPath`?, `projectPath`?, `tiaVersion`?
+
+#### `preview_create_hmi_screen`
+
+Preview creating an EMPTY screen on a WinCC Unified panel and return a short-lived safetyToken. The screen is created without any items; item population is not available via Openness. Pass the token to create_hmi_screen after reviewing the preview.
+
+#### `preview_create_hmi_tag`
+
+Preview creating an HMI tag on a WinCC Unified panel and return a short-lived safetyToken. External tag: pass connection (a connection of the panel, see list_hmi_tags), plcTag (the PLC tag name), optional address and acquisitionCycle/acquisitionMode - the HMI data type then follows from the PLC tag and cannot be set on its own. Internal tag: omit connection (or pass '<Internal tag>'), pass dataType, optional scope ('Session'/'System'). Pass the token to create_hmi_tag after reviewing the preview.
+
+#### `preview_delete_hmi_screen`
+
+Preview deleting a screen from a WinCC Unified panel and return a short-lived safetyToken. No usage check is possible via the Openness API: references from other screens (navigation buttons, faceplates, screen chains) are not enumerable - check them in TIA Portal before confirming. Pass the token to delete_hmi_screen.
+
+#### `preview_delete_hmi_tag`
+
+Preview deleting an HMI tag from a WinCC Unified panel and return a short-lived safetyToken. The preview scans the panel's screens for items that bind or animate on the tag (direct bindings only - script-driven use is invisible to this check) and reports where the tag is used. Usage does not block the delete; review it, then confirm. Pass the token to delete_hmi_tag.
+
+#### `preview_duplicate_block`
+
+Preview duplicating a PLC block (a native TIA copy: CreateFrom + rename) and return a short-lived safetyToken. The copy's name must not exist yet - duplicate_block never replaces an existing block. Know-how-protected sources refuse. Pass the token to duplicate_block after reviewing.
+
+#### `preview_update_hmi_tag`
+
+Preview updating an HMI tag on a WinCC Unified panel and return a short-lived safetyToken. Only the attributes you pass change; the preview shows the tag's current state. Setting only what a Unified tag allows: connection first, then access mode and PLC tag (external) or data type and scope (internal); the scope of an external tag and the acquisition of an internal tag cannot be set, and clearing an existing address may be refused by TIA Portal. Pass the token to update_hmi_tag after reviewing the preview.
 
 #### `preview_import_hmi_screen`
 

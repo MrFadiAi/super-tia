@@ -191,7 +191,7 @@ Cache hits are flagged `cached: true` on the `WorkerResponse` (`Program.cs:72`).
 
 | Trail | File | Written by | Record |
 |---|---|---|---|
-| Per-op hash audit | `yyyy-MM-dd.jsonl` | `WriteSafetyService.AppendAudit` (`TiaMcpServer\Safety\WriteSafetyService.cs:130-168`) — called by every safetyToken-gated apply tool (block update/delete, 8 tag/constant ops, HMI import, network add/config, 6 lifecycle ops) | `{timestampUtc, toolName, projectPath, target, requestedInputHash, currentStateHash, resultHash, resultPreview(≤2000 chars)}` |
+| Per-op hash audit | `yyyy-MM-dd.jsonl` | `WriteSafetyService.AppendAudit` (`TiaMcpServer\Safety\WriteSafetyService.cs:130-168`) — called by every safetyToken-gated apply tool (block update/delete, 8 tag/constant ops, HMI import, network add/config, 6 lifecycle ops) | `{timestampUtc, actor (session id injected by the app plugin; "(unknown)" when absent — client-asserted, not verified), toolName, projectPath, target, requestedInputHash, currentStateHash, resultHash, resultPreview(≤2000 chars)}` |
 | Grouped/batch audit | `audit-yyyyMMdd.jsonl` | `AuditLogger.Append` (`TiaMcpServer\Audit\AuditLogger.cs:50-91`) — `create_block_group`/`delete_block_group` (confirmed only, `BlockGroupTools.cs:65-70`) and every `apply_write_batch` item (`WriteBatchTools.cs:248-249`) | `{timestamp, tool, operation, target, outcome: applied|failed|skipped, batchId?}` |
 
 Both are best-effort (swallow errors). **Not audited:** `update_type_content`, `create/update/delete_subnet`, `download_plcs`, `start_plc`/`stop_plc`, `knowhow_unlock`, `compile_check`.
