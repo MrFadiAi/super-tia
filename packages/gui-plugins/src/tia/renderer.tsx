@@ -1,7 +1,8 @@
 import { lazy, onCleanup, Suspense } from "solid-js"
-import { Command, createKeyed, type IconName, MenuItem, Panel, type PanelTab, SettingsPage, Slot, Style, type Plugin, TitlebarItem } from "@opencode/plugin/gui"
+import { CodeBlockAction, Command, createKeyed, type IconName, MenuItem, Panel, type PanelTab, SettingsPage, Slot, Style, type Plugin, TitlebarItem } from "@opencode/plugin/gui"
 import { BuiltinSlot, onIdle } from "@opencode/plugin/gui/builtin"
 import { ready } from "./api"
+import { createBlockStore } from "./code-store"
 import { openPicker } from "./picker"
 import { target } from "./state"
 import type definition from "./index"
@@ -98,7 +99,35 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     },
   }
 
-  const tabs = [portal, rollout, download]
+  // "See code": the button on TIA-flavored code blocks of the timeline. The clicked block lands in the store below
+  // (window-local memory under the session key, replaced per session, never persisted), and the code tab opens wide
+  // beside the chat. The layout stores the tab itself; the store never does.
+  const shownCode = createBlockStore()
+
+  ctx.add(CodeBlockAction, {
+    id: "see-code",
+    languages: ["scl", "stl", "xml", "yml", "yaml"],
+    icon: "code-lines",
+    get title() {
+      return ctx.t("code.see")
+    },
+    run: (input) => {
+      const session = input.session ?? ctx.sessions.current()
+
+      if (!session) return
+      shownCode.put(session.key, { code: input.code, language: input.language })
+      layout.open("tia:code", session, { tab: "select", background: true })
+    },
+  })
+
+  const code: PanelTab = {
+    id: "code",
+    get title() {
+      return ctx.t("code.tab")
+    },
+  }
+
+  const tabs = [portal, rollout, download, code]
 
   ctx.add(Panel, {
     id: "tia",
@@ -114,7 +143,12 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     list: (input) => tabs.filter((tab) => input.open.includes(tab.id)),
     render: (props) => (
       <Suspense fallback={<div class="tia-loading">{ctx.t("common.loading")}</div>}>
-        <View tab={() => props.tab.id} session={() => props.session} openPicker={openPicker} />
+        <View
+          tab={() => props.tab.id}
+          session={() => props.session}
+          block={() => shownCode.get(props.session.key)}
+          openPicker={openPicker}
+        />
       </Suspense>
     ),
   })

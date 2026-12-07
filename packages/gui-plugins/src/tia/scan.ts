@@ -18,7 +18,10 @@ export type Card = {
   version: number
   displayName: string
   plcs: { device: string; software: string }[]
-  others: string[]
+  /** The project's HMI panels, from the scan's hmiDevices (a newer worker); the fallback is the
+   * historical "every device that is not a PLC" list, which on GSD-heavy projects carried IO decks
+   * and drives under the HMI heading. Toggles key on `device`; labels prefer `software`. */
+  hmis: { device: string; software: string }[]
   error?: string
   status?: ProjectStatus
   needsApproval?: boolean
@@ -37,11 +40,17 @@ export function versionsOf(answer: { installedVersions?: readonly { majorVersion
 
 /** The card of one version's scan: the project, its devices, and the status read where the scan gave none. */
 export function cardOf(scan: VersionScan): Card {
+  const hmiFallback = (scan.entry?.deviceNames ?? []).filter((name) =>
+    !(scan.entry?.plcDevices ?? []).some((plc) => plc.deviceName === name),
+  )
+
   const card: Card = {
     version: scan.version,
     displayName: scan.entry?.displayName ?? `TIA Portal V${scan.version}`,
     plcs: (scan.entry?.plcDevices ?? []).map((plc) => ({ device: plc.deviceName, software: plc.softwareName })),
-    others: (scan.entry?.deviceNames ?? []).filter((name) => !(scan.entry?.plcDevices ?? []).some((plc) => plc.deviceName === name)),
+    hmis: scan.entry?.hmiDevices
+      ? scan.entry.hmiDevices.map((hmi) => ({ device: hmi.deviceName, software: hmi.softwareName }))
+      : hmiFallback.map((device) => ({ device, software: device })),
   }
 
   if (scan.error) card.error = scan.error

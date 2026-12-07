@@ -63,7 +63,6 @@ export function guideRules(): Permission.Ruleset {
     { action: "list_extraction_cache", resource: "*", effect: "allow" },
     ...READ_TOOLS.map((tool) => ({ action: tool, resource: "*", effect: "allow" as const })),
     ...WRITE_TOOLS.map((tool) => ({ action: tool, resource: "*", effect: "deny" as const })),
-    // Compiling changes the project's compiled state; the guide leaves that to the user.
-    { action: tia("compile_check"), resource: "*", effect: "deny" },
+    // compile_check is a consistency read: the guide may compile any time (it is not in WRITE_TOOLS).
   ]
 }

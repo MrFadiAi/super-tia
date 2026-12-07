@@ -26,7 +26,8 @@ describe("writeAskRules", () => {
   test("leaves reads alone; the compile check asks", () => {
     const rules = writeAskRules()
     expect(rules.map((rule) => rule.action)).not.toContain(tia("list_plcs"))
-    expect(rules.map((rule) => rule.action)).toContain(tia("compile_check"))
+    // compile_check left the write list: it is a consistency read, never ask-gated.
+    expect(rules.map((rule) => rule.action)).not.toContain(tia("compile_check"))
     expect(rules.map((rule) => rule.action)).not.toContain("merge_job_stop")
     expect(WRITE_TOOLS[0]).toBe(`${TIA_SERVER}_${WRITE_TOOLS[0]!.slice(TIA_SERVER.length + 1)}`)
   })
@@ -35,9 +36,10 @@ describe("writeAskRules", () => {
 describe("guideRules", () => {
   const rules = guideRules()
 
-  test("denies every write and the compile check", () => {
+  test("denies every write and allows the compile check", () => {
     for (const tool of WRITE_TOOLS) expect(effect(rules, tool)).toBe("deny")
-    expect(effect(rules, tia("compile_check"))).toBe("deny")
+    // compile_check is a consistency read: the guide may compile any time.
+    expect(effect(rules, tia("compile_check"))).toBe("allow")
     expect(effect(rules, "edit")).toBe("deny")
     expect(effect(rules, "write")).toBe("deny")
     expect(effect(rules, "shell")).toBe("deny")

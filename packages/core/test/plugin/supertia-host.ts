@@ -25,6 +25,7 @@ import { host } from "./host"
  */
 type SessionContextHook = (event: SessionHooks["context"]) => Effect.Effect<void>
 type ToolBeforeHook = (event: ToolHooks["execute.before"]) => Effect.Effect<void>
+type ToolAfterHook = (event: ToolHooks["execute.after"]) => Effect.Effect<void>
 
 /** Where the stubs say the agents and skills of a list live. */
 const workspace = { directory: AbsolutePath.make("/workspace") }
@@ -47,6 +48,7 @@ export function stubs(input: { configured?: ServerConfig; stored?: Record<string
   const commands: string[] = []
   let contextHook: SessionContextHook | undefined
   let before: ToolBeforeHook | undefined
+  let after: ToolAfterHook | undefined
   // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
   let rpc = undefined as Record<string, (input: never) => Effect.Effect<unknown>> | undefined
   const events: { name: string; payload: unknown }[] = []
@@ -116,6 +118,10 @@ export function stubs(input: { configured?: ServerConfig; stored?: Record<string
         if (name === "execute.before") {
           // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
           before = callback as unknown as ToolBeforeHook
+        }
+        if (name === "execute.after") {
+          // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
+          after = callback as unknown as ToolAfterHook
         }
         return Effect.succeed({ dispose: Effect.void })
       },
@@ -247,6 +253,7 @@ export function stubs(input: { configured?: ServerConfig; stored?: Record<string
     rpc: () => rpc,
     context: () => contextHook,
     before: () => before,
+    after: () => after,
     ctx,
   }
 }

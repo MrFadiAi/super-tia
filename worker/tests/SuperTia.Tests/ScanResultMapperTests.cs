@@ -63,4 +63,45 @@ public class ScanResultMapperTests
         Assert.Contains("\"needsApproval\":true", json);
         Assert.Contains("\"version\":21", json);
     }
+
+    [Fact]
+    public void HmiDevices_Payload_Maps_Through_With_Pairs_And_CamelCase_Name()
+    {
+        const string json = """
+        {
+          "name": "PLATFORMEN",
+          "deviceNames": ["PLF-01A-PLC", "PLF-07A-HMI_MTP700"],
+          "plcDevices": [{ "deviceName": "PLF-01A-PLC", "softwareName": "PLF-01A-PLC" }],
+          "hmiDevices": [{ "deviceName": "PLF-07A-HMI_MTP700", "softwareName": "PLF-07A-HMI_MTP700" }],
+          "blockCount": 5,
+          "tagTableCount": 2
+        }
+        """;
+
+        var project = ScanResultMapper.Map(json, version: 18, displayName: "TIA Portal V18");
+
+        Assert.Single(project.HmiDevices);
+        Assert.Equal("PLF-07A-HMI_MTP700", project.HmiDevices[0].DeviceName);
+        Assert.Equal("PLF-07A-HMI_MTP700", project.HmiDevices[0].SoftwareName);
+        Assert.Equal(2, project.DeviceCount);
+    }
+
+    [Fact]
+    public void An_Old_Payload_Without_HmiDevices_Maps_To_An_Empty_List()
+    {
+        const string json = """
+        {
+          "name": "PLATFORMEN",
+          "deviceNames": ["PLF-01A-PLC", "PLF_03A_IO_DECK_2"],
+          "plcDevices": [{ "deviceName": "PLF-01A-PLC", "softwareName": "PLF-01A-PLC" }],
+          "blockCount": 5,
+          "tagTableCount": 2
+        }
+        """;
+
+        var project = ScanResultMapper.Map(json, version: 18, displayName: "TIA Portal V18");
+
+        Assert.Empty(project.HmiDevices);
+        Assert.Equal(2, project.DeviceCount);
+    }
 }

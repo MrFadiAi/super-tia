@@ -9,18 +9,20 @@ import batchOperations from "./skills/batch-operations/SKILL.md" with { type: "t
 import callGraph from "./skills/call-graph/SKILL.md" with { type: "text" }
 import codeExplain from "./skills/code-explain/SKILL.md" with { type: "text" }
 import codeReviewMode from "./skills/code-review-mode/SKILL.md" with { type: "text" }
+import createBlock from "./skills/create-block/SKILL.md" with { type: "text" }
 import documentation from "./skills/documentation/SKILL.md" with { type: "text" }
 import guideMode from "./skills/guide-mode/SKILL.md" with { type: "text" }
 import hmiDesign from "./skills/hmi-design/SKILL.md" with { type: "text" }
 import navigation from "./skills/navigation/SKILL.md" with { type: "text" }
 import troubleshoot from "./skills/troubleshoot/SKILL.md" with { type: "text" }
 
-/** The nine TIA Portal skills of Super Tia, by the name the model loads them with. */
+/** The ten TIA Portal skills of Super Tia, by the name the model loads them with. */
 export const SKILLS = {
   "batch-operations": batchOperations,
   "call-graph": callGraph,
   "code-explain": codeExplain,
   "code-review-mode": codeReviewMode,
+  "create-block": createBlock,
   documentation,
   "guide-mode": guideMode,
   "hmi-design": hmiDesign,
@@ -42,7 +44,7 @@ export function parse(id: string, text: string) {
   }
 }
 
-/** Lists the nine skills where the `skill` tool finds them; a skill whose file cannot be read is logged and left out. */
+/** Lists the ten skills where the `skill` tool finds them; a skill whose file cannot be read is logged and left out. */
 export const register = Effect.fn("SuperTia.skills")(function* (ctx: Context) {
   const skills: Skill.Info[] = []
   for (const [id, text] of Object.entries(SKILLS)) {

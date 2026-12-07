@@ -128,6 +128,8 @@ export type OpenProject = {
   plcNames?: string[]
   deviceNames?: string[]
   plcDevices?: { deviceName: string; softwareName: string }[]
+  /** Additive (newer worker): device↔software pairs of the project's HMI panels. Absent on an older worker's payload. */
+  hmiDevices?: { deviceName: string; softwareName: string }[]
   blockCount?: number
   tagTableCount?: number
   error?: string

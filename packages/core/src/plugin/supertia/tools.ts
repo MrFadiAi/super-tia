@@ -268,6 +268,8 @@ export const register = Effect.fn("SuperTia.tools")(function* (
           const binding = bindingOf(input)
           if (typeof binding === "string") return text("Error: " + binding)
           yield* ctx.storage.set(SuperTiaSettings.KEYS.binding(context.sessionID), binding)
+          // A fresh binding is a new scope: a stale focus warning must never contradict it.
+          yield* ctx.storage.remove(SuperTiaSettings.KEYS.focusNote(context.sessionID))
           const probe = binding.projectPath
             ? { tool: "get_project_status" as const, args: { projectPath: binding.projectPath, tiaVersion: binding.tiaVersion } }
             : { tool: "tia-portal_scan_open_projects" as const, args: { tiaVersion: binding.tiaVersion } }
@@ -292,6 +294,7 @@ export const register = Effect.fn("SuperTia.tools")(function* (
           const key = SuperTiaSettings.KEYS.binding(context.sessionID)
           const known = SuperTiaSettings.binding(yield* ctx.storage.get(key))
           yield* ctx.storage.remove(key)
+          yield* ctx.storage.remove(SuperTiaSettings.KEYS.focusNote(context.sessionID))
           return text(unboundText(known))
         }).pipe(Effect.mapError((error) => failure("Could not remove the binding", error))),
     })

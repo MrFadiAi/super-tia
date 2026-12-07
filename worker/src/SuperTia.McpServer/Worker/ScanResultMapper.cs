@@ -21,6 +21,10 @@ public sealed class ScannedProject
     public List<string> DeviceNames { get; set; } = new();
     /// <summary>Device↔software mapping per PLC (aligned with <see cref="PlcNames"/> by tree order).</summary>
     public List<PlcDevicePair> PlcDevices { get; set; } = new();
+    /// <summary>Additive: device↔software mapping per HMI panel (HmiSoftware/HmiTarget/Unified
+    /// software). An older worker's payload carries no hmiDevices field; JSON binding then leaves
+    /// this an empty list, which the picker treats as its fallback signal.</summary>
+    public List<PlcDevicePair> HmiDevices { get; set; } = new();
     public int DeviceCount { get; set; }
     public int BlockCount { get; set; }
     public int TagTableCount { get; set; }

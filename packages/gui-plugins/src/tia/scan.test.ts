@@ -6,10 +6,13 @@ const entry = {
   version: 18,
   displayName: "TIA Portal V18",
   plcDevices: [{ deviceName: "PLF-01A-PLC", softwareName: "HOOFDPROGRAMMA" }],
-  deviceNames: ["PLF-01A-PLC", "PLF-01A-HMI_MTP700"],
+  hmiDevices: [{ deviceName: "PLF-01A-HMI_MTP700", softwareName: "PLF-01A-HMI_MTP700" }],
+  deviceNames: ["PLF-01A-PLC", "PLF-01A-HMI_MTP700", "PLF_03A_IO_DECK_2"],
   projectName: "PLATFORMEN.ap18",
   projectPath: "D:/Test/Test-projects/23124NAM PLATFORMSTELLING 202-202",
 }
+
+const legacyEntry = { ...entry, hmiDevices: undefined }
 
 describe("versionsOf", () => {
   test("lists the installed majors once, in order", () => {
@@ -28,10 +31,18 @@ describe("cardOf", () => {
     const card = cardOf({ version: 18, entry })
     expect(card.version).toBe(18)
     expect(card.plcs).toEqual([{ device: "PLF-01A-PLC", software: "HOOFDPROGRAMMA" }])
-    expect(card.others).toEqual(["PLF-01A-HMI_MTP700"])
+    expect(card.hmis).toEqual([{ device: "PLF-01A-HMI_MTP700", software: "PLF-01A-HMI_MTP700" }])
     expect(card.status?.path).toBe(entry.projectPath)
     expect(card.error).toBeUndefined()
     expect(card.needsApproval).toBeUndefined()
+  })
+
+  test("without hmiDevices the HMI list falls back to the non-PLC devices (an older worker)", () => {
+    const card = cardOf({ version: 16, entry: legacyEntry })
+    expect(card.hmis).toEqual([
+      { device: "PLF-01A-HMI_MTP700", software: "PLF-01A-HMI_MTP700" },
+      { device: "PLF_03A_IO_DECK_2", software: "PLF_03A_IO_DECK_2" },
+    ])
   })
 
   test("a failed scan is the card error", () => {

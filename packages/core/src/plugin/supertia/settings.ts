@@ -20,7 +20,11 @@ export const KEYS = {
   settings: "settings",
   binding: (sessionID: string) => `binding:${sessionID}`,
   policy: "policy",
+  focusNote: (sessionID: string) => `focusNote:${sessionID}`,
 } as const
+
+/** A one-shot warning that a TIA tool call reached outside the session's focused devices. */
+export type FocusNote = { readonly device: string; readonly focus: readonly string[] }
 
 const isBinding = Schema.is(Binding)
 const isSettings = Schema.is(Settings)

@@ -13,7 +13,6 @@ export const tia = (tool: string) => `${TIA_SERVER}_${tool}`
 
 /** The TIA Portal tools that change the project or a PLC; the user is asked before each of them. */
 export const TIA_WRITE_TOOLS = [
-  "compile_check",
   "update_block_logic",
   "duplicate_block",
   "delete_block",
@@ -167,11 +166,11 @@ const writeSafety = `<TIA_Portal_Write_Safety>
     confirm=true and the returned safetyToken. NEVER apply a write without showing the preview first.
   - Tools that have no preview (${tia("update_type_content")}, the subnet tools, ${tia("apply_write_batch")}) and
     the tools that act on a PLC or the protection of blocks (${tia("download_plcs")}, ${tia("start_plc")},
-    ${tia("stop_plc")}, ${tia("knowhow_unlock")}), and ${tia("compile_check")}, which recompiles: explain what will
+    ${tia("stop_plc")}, ${tia("knowhow_unlock")}): explain what will
     happen and wait for the user's yes. ${tia("download_plcs")} with confirm=false is the readiness preview;
     download only with confirm=true after the user agreed.
-  - Call ${tia("get_block_content")} BEFORE modifying any block, and run ${tia("compile_check")} after
-    every write. Browse the project tree before changing its structure (a session a tia_context binds can
+  - ${tia("compile_check")} needs NO approval: it is a consistency read, callable any time and in
+    read-only/guide mode. Run it after every write without asking first. Browse the project tree before changing its structure (a session a tia_context binds can
     skip re-walking the parts its focused devices cover). Check existing tags with
     ${tia("list_tag_tables")} before creating tags, and ${tia("search_equipment_catalog")} before adding a device.
   - Follow IEC 61131-3, the project's naming, and add block headers and comments for safety-critical logic.
@@ -248,7 +247,7 @@ This session works on a project that is open in TIA Portal.
 - **TIA Portal Version**: ${versionLabel(binding.tiaVersion)}
 - **Project**: ${binding.project}${binding.projectPath ? ` (${binding.projectPath})` : ""}
 - Pass tiaVersion=${binding.tiaVersion} on TIA Portal tool calls for this project.
-${scope}${lines.length === 0 ? "- The session is already bound (no devices are focused): work in this project directly and do not call scan_open_projects again — unless the user asks for another project." : ""}
+${scope}${lines.length === 0 ? "- This session has NO device focus: every PLC and panel of the project is in scope, and a bulk read or export would cover all of them. When the user means one device or station, bind it first (tia_bind with plcDevices/hmiDevices) and stay inside that focus for deep reads and exports." : ""}
 </tia_context>`
 }
 

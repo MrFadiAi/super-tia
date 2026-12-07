@@ -8,6 +8,7 @@ describe("busyRowsOf", () => {
       "V16: idle — TIA window: cannot judge",
       "V18: busy with extract_plc_blocks (45 s in flight, 2 call(s) still waiting) — TIA window: healthy",
     ].join("\n")
+
     expect(busyRowsOf(text)).toEqual([{ version: 18, method: "extract_plc_blocks", seconds: 45, waiting: 2 }])
   })
 

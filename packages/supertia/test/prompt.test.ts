@@ -27,7 +27,8 @@ describe("tool names", () => {
     for (const tool of TIA_WRITE_TOOLS) expect(tia(tool)).toBe(`tia-portal_${tool}`)
     expect(TIA_WRITE_TOOLS).toContain("download_plcs")
     expect(TIA_WRITE_TOOLS).toContain("apply_write_batch")
-    expect(TIA_WRITE_TOOLS).toContain("compile_check")
+    // compile_check is NOT a write: it is a consistency read, ungated everywhere.
+    expect(TIA_WRITE_TOOLS).not.toContain("compile_check")
     expect(MERGE_WRITE_TOOLS).toContain("merge_sync")
     expect(MERGE_WRITE_TOOLS).not.toContain("merge_plan")
   })
@@ -169,7 +170,7 @@ describe("Code Mode eligibility", () => {
     for (const tool of ["preview_update_block_logic", "preview_import_hmi_screen", "preview_create_hmi_tag", "preview_apply_write_batch"]) {
       expect(codemodeCallable(tool), tool).toBe(true)
     }
-    // compile_check is a write-list tool: direct-only per the automation docs
-    expect(codemodeCallable("compile_check")).toBe(false)
+    // compile_check left the write list: scripts may compile too.
+    expect(codemodeCallable("compile_check")).toBe(true)
   })
 })

@@ -59,6 +59,54 @@ export function withOwnProjectPath(input: unknown, tool: string, binding: TiaBin
   return { ...input, projectPath: binding.projectPath }
 }
 
+/** The device a TIA tool call names, when it names one: the plcName, the deviceName, or the first
+ * path segment of blockPath (paths look like "PLC/Blocks/Folder/Name"). */
+export function namedDevice(input: unknown): string | undefined {
+  if (!isRecord(input)) return undefined
+  const name = input.plcName ?? input.deviceName
+  if (typeof name === "string" && name.trim()) return name.trim()
+  const blockPath = input.blockPath
+  if (typeof blockPath === "string" && blockPath.trim()) {
+    const first = blockPath.trim().split("/")[0]?.trim()
+    if (first) return first
+  }
+  return undefined
+}
+
+/**
+ * The focus violation of a TIA tool call against the session's focused devices: the out-of-focus
+ * device plus the focus. A violation exists when the binding focuses devices and the call names a
+ * device outside them, or sweeps the whole project (extract_plc_blocks naming no plcName) while a
+ * PLC focus exists. Undefined when there is nothing to warn about — the session is unbound, the
+ * binding focuses no devices, or the call names only focused devices. Warn-only by design: the
+ * guard never blocks, never defaults or injects plcName, and unbound chats keep full cross-PLC
+ * reads (a bound chat legitimately reads same-station companion PLCs).
+ */
+export function outOfFocus(
+  input: unknown,
+  tool: string,
+  binding: TiaBinding | undefined,
+): { device: string; focus: readonly string[] } | undefined {
+  if (!binding) return undefined
+  const focus = [...(binding.plcDevices ?? []), ...(binding.hmiDevices ?? [])]
+  if (focus.length === 0) return undefined
+  if (tool.endsWith("_extract_plc_blocks") && namedDevice(input) === undefined) {
+    return { device: "(the whole project)", focus }
+  }
+  const device = namedDevice(input)
+  if (device === undefined) return undefined
+  if (focus.some((focused) => focused === device)) return undefined
+  return { device, focus }
+}
+
+/** The model-visible warning for a focus violation, delivered once through the context hook. */
+export function focusWarning(note: { device: string; focus: readonly string[] }): string {
+  return `<focus_warning>
+The last TIA Portal call reached outside this session's focused devices: it targeted ${note.device}, while this session focuses ${note.focus.join(", ")}.
+Stay inside the focus unless the user asks for more; ask before widening the scope, or rebind with tia_bind (plcDevices/hmiDevices).
+</focus_warning>`
+}
+
 /**
  * Super Tia's parts around OpenCode's own: the user's rules before everything and again as the last
  * thing the model reads, the TIA Portal guidance after the prompt.
@@ -87,6 +135,18 @@ export const register = Effect.fn("SuperTia.prompt")(function* (
     Effect.gen(function* () {
       const rules = yield* readRules(files, cache)
       arrange(event.system, rules, yield* binding(event.sessionID))
+      // A focus violation noted by the guard is delivered once, model-visibly, here: content parts
+      // on inner tool results are invisible to Code Mode scripts, so the next model step is the
+      // reliable surface. Each new violation re-arms the note.
+      const note = yield* Effect.map(ctx.storage.get(KEYS.focusNote(event.sessionID)), (value) =>
+        isRecord(value) && typeof value.device === "string" && Array.isArray(value.focus)
+          ? { device: value.device, focus: value.focus.filter((f): f is string => typeof f === "string") }
+          : undefined,
+      )
+      if (note) {
+        event.system.push({ type: "text", text: focusWarning(note) })
+        yield* ctx.storage.remove(KEYS.focusNote(event.sessionID))
+      }
     }).pipe(Effect.catch(() => Effect.void)),
   )
 
@@ -103,6 +163,21 @@ export const register = Effect.fn("SuperTia.prompt")(function* (
       // (a hand-crafted MCP client still can - a documented trust level, not a guarantee).
       const actorInput: Record<string, unknown> = { ...(next as Record<string, unknown>), actor: event.sessionID }
       event.input = actorInput as typeof event.input
+    }).pipe(Effect.catch(() => Effect.void)),
+  )
+
+  // The warn-only focus guard: a call that reaches outside the session's focused devices arms a
+  // one-shot note the next model step reads (see the context hook). It never blocks, never
+  // defaults or injects plcName, and never fires for unbound or unfocused sessions.
+  yield* ctx.tool.hook("execute.after", (event) =>
+    Effect.gen(function* () {
+      if (!event.tool.startsWith(`${TIA_SERVER}_`)) return
+      const bound = yield* binding(event.sessionID)
+      if (!bound) return
+      const violation = outOfFocus(event.input, event.tool, bound)
+      if (!violation) return
+      // Each new violation re-arms the note: the model reads the latest one.
+      yield* ctx.storage.set(KEYS.focusNote(event.sessionID), violation)
     }).pipe(Effect.catch(() => Effect.void)),
   )
 })

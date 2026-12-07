@@ -20,6 +20,7 @@ import { fakeWorker, place, project, run } from "./supertia-host"
 
 type SessionContextHook = (event: SessionHooks["context"]) => Effect.Effect<void>
 type ToolBeforeHook = (event: ToolHooks["execute.before"]) => Effect.Effect<void>
+type ToolAfterHook = (event: ToolHooks["execute.after"]) => Effect.Effect<void>
 
 describe("Super Tia plugin", () => {
   it.live("registers the worker, the agents, the skills, the tools and the commands", () =>
@@ -74,7 +75,9 @@ describe("Super Tia plugin", () => {
         // Reads stay as they were.
         expect(Permission.Policy.evaluate(rules("build"), tia("list_plcs"), "*").effect).toBe("allow")
         expect(Permission.Policy.evaluate(rules(GUIDE), tia("list_plcs"), "*").effect).toBe("allow")
-        expect(Permission.Policy.evaluate(rules(GUIDE), tia("compile_check"), "*").effect).toBe("deny")
+        // compile_check left the write list: it is a consistency read, allowed everywhere.
+        expect(Permission.Policy.evaluate(rules(GUIDE), tia("compile_check"), "*").effect).toBe("allow")
+        expect(Permission.Policy.evaluate(rules("build"), tia("compile_check"), "*").effect).toBe("allow")
         expect(Permission.Policy.evaluate(rules(GUIDE), "edit", "*").effect).toBe("deny")
         expect(Permission.Policy.evaluate(rules("build"), "edit", "/workspace/x.ts").effect).toBe("allow")
       }),
@@ -134,22 +137,22 @@ describe("Super Tia plugin", () => {
           if (!hook) return yield* Effect.die("no execute.before hook")
           const call = { tool: tia("list_plcs"), input: { plcName: "PLC_1" }, codemode: false, sessionID: "ses_1" } as unknown as Parameters<ToolBeforeHook>[0]
           yield* hook(call)
-          expect(call.input).toEqual({ plcName: "PLC_1", tiaVersion: 16, projectPath: "D:/Test/Plant.ap18" })
+          expect(call.input).toEqual({ plcName: "PLC_1", tiaVersion: 16, projectPath: "D:/Test/Plant.ap18", actor: "ses_1" })
           const other = { tool: tia("list_plcs"), input: {}, codemode: false, sessionID: "ses_9" } as unknown as Parameters<ToolBeforeHook>[0]
           yield* hook(other)
-          expect(other.input).toEqual({ tiaVersion: 21 })
+          expect(other.input).toEqual({ tiaVersion: 21, actor: "ses_9" })
           const pathless = { tool: tia("scan_open_projects"), input: {}, codemode: false, sessionID: "ses_1" } as unknown as Parameters<ToolBeforeHook>[0]
           yield* hook(pathless)
-          expect(pathless.input).toEqual({ tiaVersion: 16 })
+          expect(pathless.input).toEqual({ tiaVersion: 16, actor: "ses_1" })
           const named = { tool: tia("list_plcs"), input: { tiaVersion: 18 }, codemode: false, sessionID: "ses_1" } as unknown as Parameters<ToolBeforeHook>[0]
           yield* hook(named)
-          expect(named.input).toEqual({ tiaVersion: 18, projectPath: "D:/Test/Plant.ap18" })
+          expect(named.input).toEqual({ tiaVersion: 18, projectPath: "D:/Test/Plant.ap18", actor: "ses_1" })
           const batch = { tool: tia("read_batch"), input: { operations: [{ operationId: "a", operation: "list_blocks" }] }, codemode: false, sessionID: "ses_1" } as unknown as Parameters<ToolBeforeHook>[0]
           yield* hook(batch)
-          expect(batch.input).toEqual({ operations: [{ operationId: "a", operation: "list_blocks" }], tiaVersion: 16, projectPath: "D:/Test/Plant.ap18" })
+          expect(batch.input).toEqual({ operations: [{ operationId: "a", operation: "list_blocks" }], tiaVersion: 16, projectPath: "D:/Test/Plant.ap18", actor: "ses_1" })
           const ownPath = { tool: tia("list_plcs"), input: { projectPath: "D:/Test/Other.ap21" }, codemode: false, sessionID: "ses_1" } as unknown as Parameters<ToolBeforeHook>[0]
           yield* hook(ownPath)
-          expect(ownPath.input).toEqual({ tiaVersion: 16, projectPath: "D:/Test/Other.ap21" })
+          expect(ownPath.input).toEqual({ tiaVersion: 16, projectPath: "D:/Test/Other.ap21", actor: "ses_1" })
           const untouched = { tool: "read", input: { filePath: "x" }, codemode: false, sessionID: "ses_1" } as unknown as Parameters<ToolBeforeHook>[0]
           yield* hook(untouched)
           expect(untouched.input).toEqual({ filePath: "x" })
@@ -223,6 +226,111 @@ describe("Super Tia plugin", () => {
       ).pipe(Effect.provide(s.mcp))) as { content: string }
       expect(absent.content).toContain("probably not open")
     }))
+
+  it.live("the focus guard arms a one-shot note, the context delivers it once, and scope changes clear it", () =>
+    Effect.gen(function* () {
+      const s = yield* run({
+        stored: {
+          [SuperTiaSettings.KEYS.binding("ses_f")]: {
+            project: "PLATFORMEN",
+            tiaVersion: 18,
+            projectPath: "D:/x.ap18",
+            plcDevices: ["PLF-02A-PLC"],
+            hmiDevices: ["PLF-02A-HMI_MTP700"],
+          },
+          [SuperTiaSettings.KEYS.binding("ses_nf")]: { project: "PLATFORMEN", tiaVersion: 18 },
+        },
+      })
+      const after = s.after()
+      if (!after) return yield* Effect.die("no execute.after hook")
+      const call = (sessionID: string, input: Record<string, unknown>, tool = "tia-portal_get_block_content") =>
+        after({
+          tool,
+          input,
+          codemode: false,
+          sessionID: sessionID,
+          agent: "build" as never,
+          messageID: "msg_1" as never,
+          id: "call_1" as never,
+        } as unknown as Parameters<ToolAfterHook>[0])
+
+      // An out-of-focus device arms the note.
+      yield* call("ses_f", { plcName: "PLF-01A-PLC" })
+      expect(s.storage.get(SuperTiaSettings.KEYS.focusNote("ses_f"))).toEqual({
+        device: "PLF-01A-PLC",
+        focus: ["PLF-02A-PLC", "PLF-02A-HMI_MTP700"],
+      })
+      // A focused device and an unbound session never arm or overwrite it.
+      yield* call("ses_f", { plcName: "PLF-02A-PLC" })
+      yield* call("ses_u", { plcName: "PLF-01A-PLC" })
+      expect(s.storage.get(SuperTiaSettings.KEYS.focusNote("ses_f"))).toEqual({
+        device: "PLF-01A-PLC",
+        focus: ["PLF-02A-PLC", "PLF-02A-HMI_MTP700"],
+      })
+      expect(s.storage.has(SuperTiaSettings.KEYS.focusNote("ses_u"))).toBe(false)
+      // An unfocused binding never arms one either.
+      yield* call("ses_nf", { plcName: "PLF-01A-PLC" })
+      expect(s.storage.has(SuperTiaSettings.KEYS.focusNote("ses_nf"))).toBe(false)
+      // A whole-project sweep with a PLC focus is a violation.
+      yield* call("ses_f", {}, "tia-portal_extract_plc_blocks")
+      expect(s.storage.get(SuperTiaSettings.KEYS.focusNote("ses_f"))).toEqual({
+        device: "(the whole project)",
+        focus: ["PLF-02A-PLC", "PLF-02A-HMI_MTP700"],
+      })
+
+      // The context hook delivers the note once, model-visibly, and clears it.
+      const context = s.context()
+      if (!context) return yield* Effect.die("no context hook")
+      const event = { sessionID: "ses_f", system: [{ type: "text", text: "prompt" }] } as unknown as Parameters<SessionContextHook>[0]
+      yield* context(event)
+      const last = event.system[event.system.length - 1] as { type: string; text: string }
+      expect(last.type).toBe("text")
+      expect(last.text).toContain("<focus_warning>")
+      // The sweep was the latest violation, so the delivered note names it (re-arm semantics).
+      expect(last.text).toContain("(the whole project)")
+      expect(last.text).toContain("PLF-02A-PLC")
+      expect(s.storage.has(SuperTiaSettings.KEYS.focusNote("ses_f"))).toBe(false)
+      const second = { sessionID: "ses_f", system: [{ type: "text", text: "prompt" }] } as unknown as Parameters<SessionContextHook>[0]
+      yield* context(second)
+      expect(second.system.some((part) => (part as { text: string }).text.includes("<focus_warning>"))).toBe(false)
+
+      // tia_bind clears a stale note with the fresh scope.
+      yield* call("ses_f", { plcName: "PLF-09Z-PLC" })
+      expect(s.storage.has(SuperTiaSettings.KEYS.focusNote("ses_f"))).toBe(true)
+      const bind = s.tools.find((tool) => tool.name === "tia_bind")!
+      yield* bind.execute({ projectName: "PLATFORMEN", tiaVersion: 18 }, { sessionID: "ses_f" }).pipe(
+        Effect.provide(s.mcp),
+      )
+      expect(s.storage.has(SuperTiaSettings.KEYS.focusNote("ses_f"))).toBe(false)
+   }))
+
+  it.live("block paths count their first segment as the named device", () =>
+    Effect.gen(function* () {
+      const s = yield* run({
+        stored: {
+          [SuperTiaSettings.KEYS.binding("ses_p")]: {
+            project: "P",
+            tiaVersion: 16,
+            plcDevices: ["PLF-01A-PLC"],
+          },
+        },
+      })
+      const after = s.after()
+      if (!after) return yield* Effect.die("no execute.after hook")
+      yield* after({
+        tool: "tia-portal_get_block_content",
+        input: { blockPath: "PLF-02A-PLC/Blocks/DB_X" },
+        codemode: false,
+        sessionID: "ses_p",
+        agent: "build" as never,
+        messageID: "msg_1" as never,
+        id: "call_1" as never,
+      } as unknown as Parameters<ToolAfterHook>[0])
+      expect(s.storage.get(SuperTiaSettings.KEYS.focusNote("ses_p"))).toEqual({
+        device: "PLF-02A-PLC",
+        focus: ["PLF-01A-PLC"],
+      })
+    }))
 })
 
   it.live("flips Code Mode per tool: TIA reads script-callable, writes direct-only", () =>
@@ -259,7 +367,7 @@ describe("Super Tia plugin", () => {
           if (!hook) return yield* Effect.die("no execute.before hook")
           const call = { tool: tia("list_plcs"), input: {}, codemode: true, sessionID: "ses_cm" } as unknown as Parameters<ToolBeforeHook>[0]
           yield* hook(call)
-          expect(call.input).toEqual({ tiaVersion: 16, projectPath: "D:/Test/Plant.ap16" })
+          expect(call.input).toEqual({ tiaVersion: 16, projectPath: "D:/Test/Plant.ap16", actor: "ses_cm" })
         }),
       ),
     ))

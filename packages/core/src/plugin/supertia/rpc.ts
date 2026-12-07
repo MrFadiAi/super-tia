@@ -186,6 +186,8 @@ export const register = Effect.fn("SuperTia.rpc")(function* (
           const key = KEYS.binding(input.sessionID)
           if (input.binding) yield* ctx.storage.set(key, input.binding)
           else yield* ctx.storage.remove(key)
+          // A fresh binding (or none) is a new scope: a stale focus warning must never contradict it.
+          yield* ctx.storage.remove(KEYS.focusNote(input.sessionID))
           yield* events.publish({ sessionID: input.sessionID })
           return { binding: SuperTiaSettings.binding(yield* ctx.storage.get(key)) ?? null }
         }),

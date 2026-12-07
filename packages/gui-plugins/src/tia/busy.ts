@@ -11,6 +11,7 @@ export function busyRowsOf(text: string): readonly BusyRow[] {
   const rows: BusyRow[] = []
   const pattern = /^V(\d+): busy with (.+?) \((\d+) s in flight, (\d+) call\(s\) (?:still )?waiting\)/gm
   let match: RegExpExecArray | null
+
   while ((match = pattern.exec(text)) !== null) {
     rows.push({
       version: Number(match[1]),
@@ -19,5 +20,6 @@ export function busyRowsOf(text: string): readonly BusyRow[] {
       waiting: Number(match[4]),
     })
   }
+
   return rows
 }

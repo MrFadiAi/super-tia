@@ -3,6 +3,7 @@ import { createKeyed, type Context, type MountedSession, usePlugin } from "@open
 import type { Status } from "@opencode/schema/supertia"
 import { api, message, ready, unloaded } from "./api"
 import { busyRowsOf, type BusyRow } from "./busy"
+import { focusText } from "./focus"
 import type definition from "./index"
 
 /**
@@ -59,6 +60,7 @@ export default function Bar(props: { session: () => MountedSession; compact: () 
           () => setBusy([]),
         )
       }
+
       tick()
       const poll = setInterval(tick, 4000)
       onCleanup(() => clearInterval(poll))
@@ -73,13 +75,20 @@ export default function Bar(props: { session: () => MountedSession; compact: () 
 
     if (!binding) return ctx.t("bar.chipUnbound")
 
-    return props.compact() ? ctx.t("bar.chip", { version: binding.tiaVersion }) : `${ctx.t("bar.chip", { version: binding.tiaVersion })} · ${binding.project}`
+    if (props.compact()) return ctx.t("bar.chip", { version: binding.tiaVersion })
+    const base = `${ctx.t("bar.chip", { version: binding.tiaVersion })} · ${binding.project}`
+    // The focused devices ride the chip, so a device-scoped chat is distinguishable from a
+    // project-only one at a glance (the lift incident: the two looked identical).
+    const focus = focusText(binding)
+
+    return focus ? `${base}${ctx.t("bar.focusSuffix", { devices: focus })}` : base
   }
 
   const busyLabel = () =>
     busy()
       .map((row) => {
         const waiting = row.waiting > 0 ? ctx.t("bar.busyWaiting", { count: String(row.waiting) }) : ""
+
         return ctx.t("bar.busy", { version: String(row.version), method: row.method }) + waiting
       })
       .join(" · ")
@@ -92,8 +101,11 @@ export default function Bar(props: { session: () => MountedSession; compact: () 
     const base = binding
       ? ctx.t("bound.title", { version: String(binding.tiaVersion), project: binding.project })
       : ctx.t("unbound.title")
+
     const busyText = busy()
+
     if (busyText.length === 0) return base
+
     return base + "\n" + busyText.map((row) => ctx.t("bar.busyTitle", { version: String(row.version), method: row.method, seconds: String(row.seconds), count: String(row.waiting) })).join("\n")
   }
 

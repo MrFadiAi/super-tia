@@ -84,6 +84,24 @@ export function Picker(props: {
   let waited = false
   /** The project file of the card the user picked, so a re-scan that shows another project drops the choice. */
   let pickedPath: string | undefined
+  /** The title of the chat this picker binds, read once so the dialog can say which chat it binds. */
+  const [bindsTitle, setBindsTitle] = createSignal<string>()
+  let alive = true
+
+  // The session's title lands in storage when the session is created, so one guarded read is enough; the
+  // dialog works without it (the note stays hidden) when the read fails or there is no session to bind.
+  if (props.sessionID) {
+    void Promise.resolve(props.server.client.session.get({ sessionID: props.sessionID }))
+      .then((found) => {
+        if (alive && found.title) setBindsTitle(found.title)
+      })
+      .catch(() => {})
+  }
+
+  onCleanup(() => {
+    alive = false
+    reading?.abort()
+  })
 
   // Closing the dialog ends the reading with it.
   onCleanup(() => reading?.abort())
@@ -250,11 +268,19 @@ export function Picker(props: {
 
     if (item.status?.path) value.projectPath = item.status.path
     const plcDevices = item.plcs.map((plc) => plc.device).filter((name) => focused.includes(name))
-    const hmiDevices = item.others.filter((name) => focused.includes(name))
+    const hmiDevices = item.hmis.map((hmi) => hmi.device).filter((name) => focused.includes(name))
+    // The scan's device↔software pairs let the agent's context show both names of a copied device
+    // (software first, the device name it actually keys on second).
+
+    const nameMap = Object.fromEntries(
+      item.plcs.filter((plc) => plc.software && plc.software !== plc.device && focused.includes(plc.device)).map((plc) => [plc.software, plc.device]),
+    )
 
     if (plcDevices.length > 0) value.plcDevices = plcDevices
 
     if (hmiDevices.length > 0) value.hmiDevices = hmiDevices
+
+    if (Object.keys(nameMap).length > 0) value.plcNameMap = nameMap
 
     return value
   }
@@ -327,6 +353,9 @@ export function Picker(props: {
       }
     >
       <div class="tia-stack" data-testid="tia-picker">
+        <Show when={bindsTitle()}>
+          {(current) => <p class="tia-muted tia-small">{ctx.t("picker.bindsChat", { title: current() })}</p>}
+        </Show>
         <Show when={scanning()}>
           <div class="tia-row tia-muted" role="status">
             <ctx.ui.Loader size="small" />
@@ -412,7 +441,7 @@ export function Picker(props: {
                 <span class="tia-muted tia-small">{ctx.t("picker.devices.help")}</span>
               </div>
               <Show
-                when={current().plcs.length + current().others.length > 0}
+                when={current().plcs.length + current().hmis.length > 0}
                 fallback={<span class="tia-muted tia-small">{ctx.t("picker.noDevices")}</span>}
               >
                 <Show when={current().plcs.length > 0}>
@@ -421,19 +450,19 @@ export function Picker(props: {
                     <For each={current().plcs}>
                       {(plc) => (
                         <button type="button" aria-pressed={devices().includes(plc.device)} class="tia-chip" onClick={() => toggle(plc.device)}>
-                          {plc.software && plc.software !== plc.device ? `${plc.device} (${plc.software})` : plc.device}
+                          {plc.software || plc.device}
                         </button>
                       )}
                     </For>
                   </div>
                 </Show>
-                <Show when={current().others.length > 0}>
+                <Show when={current().hmis.length > 0}>
                   <span class="tia-faint">{ctx.t("picker.hmis")}</span>
                   <div class="tia-row tia-wrap" style={{ gap: "6px" }}>
-                    <For each={current().others}>
-                      {(name) => (
-                        <button type="button" aria-pressed={devices().includes(name)} class="tia-chip" onClick={() => toggle(name)}>
-                          {name}
+                    <For each={current().hmis}>
+                      {(hmi) => (
+                        <button type="button" aria-pressed={devices().includes(hmi.device)} class="tia-chip" onClick={() => toggle(hmi.device)}>
+                          {hmi.software || hmi.device}
                         </button>
                       )}
                     </For>

@@ -37,6 +37,7 @@ export default {
   // ---- session header bar
   "bar.chip": "TIA V{{version}}",
   "bar.chipUnbound": "TIA Portal",
+  "bar.focusSuffix": " · {{devices}}",
   "bar.busy": "V{{version}} busy with {{method}}",
   "bar.busyWaiting": " · {{count}} waiting",
   "bar.busyTitle": "V{{version}}: busy with {{method}} ({{seconds}} s in flight, {{count}} call(s) waiting) — another chat is working with this TIA Portal version; its tools wait in line.",
@@ -58,6 +59,7 @@ export default {
   "picker.hmis": "HMI panels",
   "picker.noDevices": "No devices were read for this project.",
   "picker.bind": "Bind this session",
+  "picker.bindsChat": `This binds chat "{title}".`,
   "picker.start": "Start a new chat",
   "picker.trust.badge": "Not approved",
   "picker.trust": "{{name}} does not trust Super Tia yet, so nothing was read from it. Approve Super Tia once, or let TIA Portal ask and click Yes to all there.",
@@ -290,4 +292,10 @@ export default {
   "docs.search.button": "Search",
   "docs.search.empty": "Nothing found.",
   "docs.search.result": "Page {{page}} · relevance {{relevance}}",
+  "code.see": "See code",
+  "code.tab": "Code",
+  "code.copy": "Copy",
+  "code.copied": "Copied",
+  "code.close": "Close",
+  "code.empty": "No code shown yet. Click \"See code\" on a code block in the chat to open it here.",
 }
