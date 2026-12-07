@@ -71,7 +71,9 @@ public static class HmiActions
     {
         refusals.Forget();
         job!.Progress = () => HmiScreens.Progress(f);
+        f.JobId = job.Id;
         call();
+        f.JobId = "";
         return Ended(f, job, refusals, HmiScreens.Of(f, stateDir()));
     }
 
@@ -85,7 +87,9 @@ public static class HmiActions
         refusals.Forget();
         job!.Stopper = () => f.StopAfterThisHmi();
         job!.Progress = () => HmiScreens.Progress(f);
+        f.JobId = job.Id;
         var ran = confirm();
+        f.JobId = "";
         // "Stopped after <panel>, as it was asked" is the summary's own line when the copy stopped on request.
         if (f.Summary != null && f.Summary.Lines.Any(l => l.StartsWith("Stopped after", StringComparison.Ordinal))) job!.SetStoppedOnRequest();
         var model = HmiScreens.Of(f, stateDir());

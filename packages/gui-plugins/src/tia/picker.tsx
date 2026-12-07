@@ -9,7 +9,7 @@ import type definition from "./index"
 import { target } from "./state"
 import { openInChat, type Tab } from "./tabs"
 
-import { cardOf, upsert, versionsOf, type Card } from "./scan"
+import { cardOf, identityCardOf, upsert, versionsOf, type Card, type IdentitySession } from "./scan"
 
 /** Opens the project picker: for the session on screen, to bind it; on Home, to start a new chat bound to a project. */
 /** Opens the project picker. `tab` is the tab of the panel the new chat opens with where the picker starts one. */
@@ -80,6 +80,9 @@ export function Picker(props: {
   /** The TIA Portal version that is asked whether Super Tia may connect while the picker waits for the answer. */
   const [asking, setAsking] = createSignal<number>()
   let reading: AbortController | undefined
+  /** One line on the device walks of the background stage: scan() and the dialog's close abort them, so a walk
+   * that lost its dialog (or was superseded by a new scan) cannot hold the worker's per-version lock for minutes. */
+  let walks: AbortController | undefined
   /** A scan that came before the server's TIA plugin was loaded waited for it once. */
   let waited = false
   /** The project file of the card the user picked, so a re-scan that shows another project drops the choice. */
@@ -108,6 +111,7 @@ export function Picker(props: {
 
   const scan = async () => {
     reading?.abort()
+    walks?.abort()
     const controller = new AbortController()
     reading = controller
     setBusy(true)
@@ -123,39 +127,47 @@ export function Picker(props: {
         return setError(failure((await call.tool("worker_status")).text) ?? ctx.t("picker.none"))
       }
 
-      // One scan per version, in parallel: each card renders the moment its version answers, so a slow
-      // TIA Portal (saving or compiling) never holds the others back. A version that fails gets the
-      // failure on its own card; the others keep theirs.
+      // Identity first, per version: whether that TIA Portal runs and which project it has open — the call never
+      // attaches to TIA Portal (finding is not connecting), so every version answers within seconds. A version
+      // that does not run gets no card and no scan; a running one gets its project card at once, and its devices
+      // are read afterwards, in the background.
       let cold = false
+      const withDevices = new Set<number>()
       await Promise.all(
         versions.map((version) => {
           const replace = (card?: Card) => setProjects((current) => upsert(current, card, version))
 
           return (async () => {
+            // True when the answer proves the version is not running: no card, no scan. A TIA Portal whose
+            // state cannot be read (it is busy) proves nothing — its scan decides.
+            let clear = false
+            let identity: Card | undefined
+
             try {
-              const answer = await call.tool("scan_open_projects", { tiaVersion: version })
+              const answer = await call.tool("get_tia_version", { tiaVersion: version })
 
-              if (failure(answer.text)) return replace({ ...cardOf({ version }), error: failure(answer.text) })
-              const entry = data<{ projects: OpenProject[] }>(answer.text)?.projects?.[0]
+              if (controller.signal.aborted) return
 
-              if (!entry) return replace(undefined)
-
-              const complete = entry.needsApproval || (entry.projectName && entry.projectPath)
-
-              const status = complete ? undefined : await call.projectStatus(version).catch(() => undefined)
-
-              replace(cardOf({ version, entry, status }))
+              // An error answer is not "not running": the full scan answers for this version alone and shows the text.
+              if (!failure(answer.text)) {
+                const session = data<{ session?: IdentitySession }>(answer.text)?.session
+                clear = session?.running === false
+                identity = identityCardOf(version, session)
+              }
             } catch (cause) {
               if (controller.signal.aborted) return
 
-              if (unloaded(cause)) {
-                cold = true
-
-                return
-              }
-
-              replace({ ...cardOf({ version }), error: message(cause) })
+              if (unloaded(cause)) cold = true
+              // Any other identity failure: the full scan answers for this version alone.
             }
+
+            if (controller.signal.aborted) return
+
+            if (clear) return replace(undefined)
+
+            if (identity) replace(identity)
+
+            withDevices.add(version)
           })()
         }),
       )
@@ -180,6 +192,69 @@ export function Picker(props: {
       }
 
       if (cold) setError(ctx.t("picker.none"))
+
+      // The devices of every version that is running, in the background: the slow attach-and-walk per version
+      // must not hold the dialog hostage (a version whose TIA Portal is saving can take minutes). Each answer
+      // lands on its own card; a failure is that card's error, and the others keep theirs. The walks keep their
+      // own line (walks): a new scan or the dialog's close ends them, so an orphaned walk cannot hold the
+      // worker's per-version lock for minutes after it lost its dialog.
+      const walking = new AbortController()
+      walks = walking
+      const walkCall = api(props.server, props.directory, walking.signal)
+
+      for (const version of withDevices) {
+        void (async () => {
+          try {
+            const answer = await walkCall.tool("scan_open_projects", { tiaVersion: version })
+
+            if (controller.signal.aborted) return
+
+            if (failure(answer.text)) {
+              return setProjects((current) => {
+                const base = current?.find((item) => item.version === version)
+
+                return upsert(current, base ? { ...base, pending: false, error: failure(answer.text) } : { ...cardOf({ version }), error: failure(answer.text) }, version)
+              })
+            }
+
+            const entry = data<{ projects: OpenProject[] }>(answer.text)?.projects?.[0]
+
+            if (!entry) {
+              // The scan saw no project where the identity read saw one — a busy-TIA race. The card stays.
+              return setProjects((current) => {
+                const base = current?.find((item) => item.version === version)
+
+                return upsert(current, base ? { ...base, pending: false } : undefined, version)
+              })
+            }
+
+            const complete = entry.needsApproval || (entry.projectName && entry.projectPath)
+
+            const status = complete ? undefined : await walkCall.projectStatus(version).catch(() => undefined)
+
+            if (controller.signal.aborted) return
+
+            const fresh = cardOf({ version, entry, status })
+
+            // The selection follows the project (as in stage 1): a walk that shows another project for the
+            // chosen version drops the old choice and its device ticks.
+            if (chosen() === version && fresh.status?.path !== pickedPath) {
+              setChosen(undefined)
+              setDevices([])
+            }
+
+            setProjects((current) => upsert(current, fresh, version))
+          } catch (cause) {
+            if (controller.signal.aborted) return
+
+            setProjects((current) => {
+              const base = current?.find((item) => item.version === version)
+
+              return upsert(current, base ? { ...base, pending: false, error: message(cause) } : { ...cardOf({ version }), error: message(cause) }, version)
+            })
+          }
+        })()
+      }
     } catch (cause) {
       if (controller.signal.aborted) return
 
@@ -346,7 +421,7 @@ export function Picker(props: {
           <ctx.ui.Button variant="ghost" onClick={() => void scan()} disabled={working()} busy={scanning()}>
             {ctx.t("picker.look")}
           </ctx.ui.Button>
-          <ctx.ui.Button variant="contrast" onClick={() => void take()} disabled={working() || !project()} busy={busy() && !asking()}>
+          <ctx.ui.Button variant="contrast" onClick={() => void take()} disabled={working() || !project() || project()?.pending === true} busy={busy() && !asking()}>
             {props.sessionID ? ctx.t("picker.bind") : ctx.t("picker.start")}
           </ctx.ui.Button>
         </div>
@@ -442,7 +517,13 @@ export function Picker(props: {
               </div>
               <Show
                 when={current().plcs.length + current().hmis.length > 0}
-                fallback={<span class="tia-muted tia-small">{ctx.t("picker.noDevices")}</span>}
+                fallback={
+                  <Show when={current().pending} fallback={<span class="tia-muted tia-small">{ctx.t("picker.noDevices")}</span>}>
+                    <span class="tia-muted tia-small" role="status">
+                      {ctx.t("picker.devicesPending")}
+                    </span>
+                  </Show>
+                }
               >
                 <Show when={current().plcs.length > 0}>
                   <span class="tia-faint">{ctx.t("picker.plcs")}</span>

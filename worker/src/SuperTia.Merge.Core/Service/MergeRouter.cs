@@ -41,6 +41,10 @@ public sealed class MergeRouter
     private readonly Func<string?> _projectPath;
     private readonly MachineWriteLock _writeLock;
     private readonly Dictionary<string, MergeHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Func<object?>> _statusScreens = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The job whose handler runs on the engine thread now (the engine thread writes it, request threads read it while the job runs).</summary>
+    private volatile MergeJob? _runningJob;
 
     /// <param name="projectPath">The project the window has open; a job notes it.</param>
     /// <param name="writeLock">The lock that makes one writer per machine: a writing job takes it. The shared one unless a test brings its own.</param>
@@ -63,6 +67,9 @@ public sealed class MergeRouter
     public IReadOnlyList<string> Registered => _handlers.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
 
     public void Register(string action, MergeHandler handler) => _handlers[action] = handler;
+
+    /// <summary>Names the live screen a status action answers while a job of its window runs (see the status branch in Dispatch).</summary>
+    public void RegisterStatusScreen(string action, Func<object?> screen) => _statusScreens[action] = screen;
 
     public void RegisterAll(IEnumerable<string> actions, MergeHandler handler)
     {
@@ -95,6 +102,16 @@ public sealed class MergeRouter
         if (info.Writes && info.Prefix != "cli" && !args.Bool("yes"))
             return MergeReply.Fail("Nothing was written: " + name + " needs yes = true, after the user approved the question of "
                 + name + "_confirmation (its title, text and buttons).");
+        // A status read while a job of its window runs: the full screen would queue behind the job (the
+        // dispatcher blocks until the job ends), so a client that reopens mid-job would wait out the whole
+        // job and never see isBusy or the running job's id — the roll-out panel's re-follow would never
+        // attach. The members the snapshot reads are replaced, never changed in place, so the same
+        // cross-thread read that job.status already makes is safe here. A short action (milliseconds) and a
+        // cli.* job (the window flow rests during it) still answer from the engine queue as before.
+        if (!info.IsJob && _statusScreens.TryGetValue(name, out var statusScreen) && _runningJob is { } running
+            && (running.Action.StartsWith("win.", StringComparison.Ordinal) || running.Action.StartsWith("hmi.", StringComparison.Ordinal)))
+            return MergeReply.Ok(statusScreen());
+
         if (!info.IsJob)
         {
             try
@@ -140,6 +157,7 @@ public sealed class MergeRouter
             if (job.CurrentState == MergeJobState.Stopped) return; // cancelled by job.stop while it waited
             job.Started();
             MergeJobRegistry.Current = job;
+            _runningJob = job;
             try
             {
                 job.SetResult(handler(args, job));
@@ -162,6 +180,7 @@ public sealed class MergeRouter
             finally
             {
                 MergeJobRegistry.Current = null;
+                _runningJob = null;
             }
         }
     }

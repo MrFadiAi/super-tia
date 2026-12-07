@@ -121,6 +121,10 @@ public sealed class MergeService
                 return _hmiHandlers[action](a, j);
             });
         }
+        // The live screen while an HMI job runs (the router answers hmi.status with it at once, without
+        // queueing behind the job — see MergeRouter.Dispatch). Without SyncHmi: it must run on the engine
+        // thread, and the snapshot reads only the members the job replaces.
+        router.RegisterStatusScreen("hmi.status", () => HmiScreens.Progress(_hmi));
     }
 
     // ---- the commands of the command line -----------------------------------------------------------------------------

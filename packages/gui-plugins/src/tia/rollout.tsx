@@ -87,6 +87,12 @@ type Screen = {
   waitHint?: string
   settingsNeeded?: boolean
   settingsText?: string
+  /** True when the project has changes that are not saved in TIA Portal: the copy stays off until it is saved. */
+  projectModified?: boolean
+  /** The id of the job that runs now, named by every screen while one runs, so a closed panel can follow it again. */
+  jobId?: string
+  /** Why each PLC cannot be the one with the change (the Pick screen names it on the PLC). */
+  pickRefusals?: { plc: string; reason?: string }[]
   readRefusal?: string | null
   canShowGrid?: boolean
   canGoBack?: boolean
@@ -156,7 +162,22 @@ type Job = {
   error?: string
   refusal?: { reason?: string; lines?: string[] } | null
   stoppedOnRequest?: boolean
-  progress?: { busy?: string; stepLine?: string; done?: number; putBack?: number; notDone?: number; jobTotal?: number; timeLeftText?: string; stopAsked?: boolean }
+  progress?: {
+    busy?: string
+    stepLine?: string
+    done?: number
+    putBack?: number
+    notDone?: number
+    jobTotal?: number
+    timeLeftText?: string
+    stopAsked?: boolean
+    /** How far the reading is (the engine sends it only while a read runs): the PLC being read and its object counts. */
+    reading?: { plc?: string; done?: number; total?: number }
+    /** The PLCs the reading finished, in the order they were read. */
+    readingDone?: string[]
+    /** The engine's "still working" hint, sent after ~15 s of a step without a first result. */
+    waitHint?: string
+  }
 }
 
 /** What the screen shows while a job runs. */
@@ -199,7 +220,7 @@ export default function Rollout(props: { session: () => MountedSession }) {
     (_key, signal) =>
       read<Screen>(call("merge_action", { action: "win.status" }, { signal })).then(
         (screen) =>
-          screen.state === "Start" && !screen.projectOpen
+          screen.state === "Start" && !screen.projectOpen && screen.isBusy !== true
             ? read<Screen>(call("merge_action", { action: "win.search" }, { signal }))
             : screen,
       ),
@@ -221,13 +242,20 @@ export default function Rollout(props: { session: () => MountedSession }) {
     setScreen(fresh)
   }
 
-  /** Asks the engine for the screen again: the search on the start screen (nothing to lose there), else the screen as it is. */
+  /** Asks the engine for the screen again: the search on the start screen (nothing to lose there), else the
+   * screen as it is. A refresh that meets a running job gets its live screen and follows it again. */
   const refresh = () => {
     setRunning(undefined)
     setLines([])
     setFailed(undefined)
     void read<Screen>(call("merge_action", { action: state() === "Start" ? "win.search" : "win.status" }))
-      .then(apply)
+      .then((fresh) => {
+        apply(fresh)
+        // The worker answers the status of a running job at once (win.status snapshot, see MergeRouter.Dispatch):
+        // put the panel back on the live progress instead of a frozen moment of it.
+
+        if (fresh.isBusy === true && fresh.jobId) attach(fresh.jobId, workingOf(fresh.state ?? ""))
+      })
       .catch((cause) => setFailed(message(cause)))
   }
 
@@ -248,7 +276,12 @@ export default function Rollout(props: { session: () => MountedSession }) {
       try {
         answer = await read<Job>(call("merge_job_status", { id, after }, { signal }))
       } catch (cause) {
-        if (!signal.aborted) setFailed(message(cause))
+        // The job goes on in the engine, but the panel loses its thread to it: let go, so the buttons come
+        // back and a refresh (or the re-follow) can pick the job up again.
+        if (!signal.aborted) {
+          setRunning(undefined)
+          setFailed(message(cause))
+        }
 
         return
       }
@@ -260,9 +293,18 @@ export default function Rollout(props: { session: () => MountedSession }) {
       if (answer.state !== "running") {
         setRunning(undefined)
 
-        if (answer.result) apply(answer.result)
+        // A queued job that was stopped answers the pseudo-result {cancelled: true} — no screen on it. The
+        // engine stayed on the screen it had (the handler never started), so the panel reads it for real
+        // instead of guessing it: a fabricated screen would invite a re-read that drops the review ticks.
+        if (answer.result && "cancelled" in answer.result) {
+          setScreen((previous) => (previous ? { ...previous, isBusy: false } : previous))
+          void refresh()
+        }
+        else if (answer.result) apply(answer.result)
 
-        if (answer.state === "failed") setFailed(answer.error ?? answer.refusal?.lines?.join("\n"))
+        // The screen the job ended with carries its refusal; saying it twice (banner plus screen) reads as two
+        // problems. Only a job that ended without its screen needs the banner.
+        if (answer.state === "failed" && !answer.result?.error) setFailed(answer.error ?? answer.refusal?.lines?.join("\n"))
 
         return answer
       }
@@ -279,6 +321,9 @@ export default function Rollout(props: { session: () => MountedSession }) {
         jobTotal: progress?.jobTotal,
         timeLeftText: progress?.timeLeftText,
         stopAsked: progress?.stopAsked,
+        reading: progress?.reading ?? previous?.reading,
+        readingDone: progress?.readingDone ?? previous?.readingDone,
+        waitHint: progress?.waitHint ?? previous?.waitHint,
       }))
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, POLL_MS)
@@ -296,17 +341,21 @@ export default function Rollout(props: { session: () => MountedSession }) {
   let follower: AbortController | undefined
   onCleanup(() => follower?.abort())
 
-  // A job that goes on while the panel was closed is followed again from where it is.
-  createKeyed(
-    () => (status.latest?.isBusy === true ? status.latest?.jobStarted?.id : undefined),
-    (id) => {
-      const controller = new AbortController()
+  /** Puts the panel back on a job that runs: the follow of a reopened panel, or of a refresh that meets one. */
+  const attach = (id: string, working: Working) => {
+    follower?.abort()
+    const controller = new AbortController()
+    follower = controller
+    setBusy(true)
+    void follow(id, working, controller.signal).then(() => setBusy(false))
+  }
 
-      follower = controller
-      onCleanup(() => controller.abort())
-      setBusy(true)
-      void follow(id, workingOf(status.latest?.state ?? ""), controller.signal).then(() => setBusy(false))
-    },
+  // A job that goes on while the panel was closed is followed again from where it is. The engine names
+  // the running job on every screen (jobId), and the worker answers a status read of a running job at once
+  // (the win.status snapshot, see MergeRouter.Dispatch), so the follow can find it again.
+  createKeyed(
+    () => (status.latest?.isBusy === true ? status.latest?.jobId || undefined : undefined),
+    (id) => attach(id, workingOf(status.latest?.state ?? "")),
   )
 
   /**
@@ -384,7 +433,9 @@ export default function Rollout(props: { session: () => MountedSession }) {
   const write = async (tool: "merge_copy" | "merge_undo" | "merge_hmi_copy" | "merge_hmi_undo", confirmationAction: string, args: Args = {}) => {
     try {
       if (!(await approve(confirmationAction))) return
-      const went = await start(() => read<Started>(call(tool, { yes: true, ...args }, { approve: true })), tool.includes("undo") ? "Undoing" : "Copying")
+      // waitSeconds 0: the tool answers with the job at once and the follow shows its progress live (the bar,
+      // the lines, the stop). The default of 120 s would block here instead, with nothing on show.
+      const went = await start(() => read<Started>(call(tool, { yes: true, waitSeconds: 0, ...args }, { approve: true })), tool.includes("undo") ? "Undoing" : "Copying")
 
       // The write or its job failed: the screen on offer may claim an undo that has nothing to restore.
       if (!went) await recover()
@@ -460,6 +511,8 @@ export default function Rollout(props: { session: () => MountedSession }) {
             target={(plc, on) => void step("win.toggle_target", { plc, on })}
             values={(on) => void step("win.set_value_checked", { on })}
             copy={(acceptIdentityRisk) => void write("merge_copy", "win.copy_confirmation", acceptIdentityRisk ? { acceptIdentityRisk: true } : {})}
+            checkSaved={() => void start(() => read<Started>(call("merge_action", { action: "win.check_saved" })), "Reading")}
+            readAgain={() => void start(() => read<Started>(call("merge_action", { action: "win.read_again" })), "Reading")}
             back={() => void step("win.back")}
           />
         </Match>
@@ -489,9 +542,20 @@ export default function Rollout(props: { session: () => MountedSession }) {
             rename={(group, name) => void step("win.rename_group", { group, name })}
             remove={(group) => void step("win.remove_group", { group })}
             move={(plc, group) => void step("win.move_plc", { plc, group })}
+            back={() => void step("win.back")}
           />
         </Match>
       </Switch>
+      <Show when={current() !== undefined && !["Reading", "Copying", "Undoing", "Start", "Pick", "Review", "Result", "Undo", "Grid", "Settings"].includes(state())}>
+        <div class="tia-stack" data-testid="tia-rollout-unknown-state">
+          <p class="tia-small tia-warning" role="alert">
+            {ctx.t("rollout.unknownState", { state: current()?.state ?? "" })}
+          </p>
+          <ctx.ui.Button variant="ghost" onClick={refresh} disabled={busy() || !!running()}>
+            {ctx.t("common.refresh")}
+          </ctx.ui.Button>
+        </div>
+      </Show>
     </div>
   )
 }
@@ -546,8 +610,18 @@ function Working_(props: { screen: () => Screen | undefined; working: Working; l
       <p class="tia-small" role="status">
         {props.screen()?.stepLine ?? (props.working === "Reading" ? ctx.t("rollout.reading") : ctx.t("rollout.copying"))}
       </p>
+      <Show when={props.working === "Reading" ? props.screen()?.reading : undefined}>
+        {(reading) => (
+          <p class="tia-small" role="status">
+            {ctx.t("rollout.reading.of", { plc: reading().plc ?? "", done: reading().done ?? 0, total: reading().total ?? 0 })}
+          </p>
+        )}
+      </Show>
       <Show when={props.working === "Reading"}>
         <span class="tia-faint">{ctx.t("rollout.reading.wait")}</span>
+      </Show>
+      <Show when={props.screen()?.waitHint}>
+        <span class="tia-faint">{props.screen()?.waitHint}</span>
       </Show>
       <div class="tia-progress" role="progressbar" aria-valuenow={percent()} aria-valuemin={0} aria-valuemax={100}>
         <div style={{ width: `${percent()}%` }} />
@@ -589,18 +663,25 @@ function Pick(props: { screen: () => Screen | undefined; pick: (plc: string) => 
       <span class="tia-small tia-muted">{ctx.t("rollout.pick.candidates")}</span>
       <div class="tia-list" role="radiogroup">
         <For each={candidates()}>
-          {(item) => (
-            <button type="button" role="radio" aria-checked={source() === item.plc} class="tia-item" onClick={() => props.pick(item.plc)} disabled={item.cannotBeSource}>
-              <ctx.ui.Icon name="cube" size="small" />
-              <span class="tia-grow truncate">{item.plc}</span>
-              <Show when={item.differingObjects !== undefined}>
-                <span class="tia-faint">{item.differingObjects}</span>
-              </Show>
-              <Show when={item.notCompiled}>
-                <span class="tia-badge" data-tone="danger">{ctx.t("portal.blocks.inconsistent")}</span>
-              </Show>
-            </button>
-          )}
+          {(item) => {
+            const refusal = () => props.screen()?.pickRefusals?.find((row) => row.plc === item.plc)?.reason
+
+            return (
+              <button type="button" role="radio" aria-checked={source() === item.plc} class="tia-item" onClick={() => props.pick(item.plc)} disabled={item.cannotBeSource} title={refusal()}>
+                <ctx.ui.Icon name="cube" size="small" />
+                <span class="tia-grow truncate">{item.plc}</span>
+                <Show when={item.differingObjects !== undefined}>
+                  <span class="tia-faint">{item.differingObjects}</span>
+                </Show>
+                <Show when={item.notCompiled}>
+                  <span class="tia-badge" data-tone="danger">{ctx.t("portal.blocks.inconsistent")}</span>
+                </Show>
+                <Show when={refusal()}>
+                  <span class="tia-faint truncate" style={{ "max-width": "40%" }}>{refusal()}</span>
+                </Show>
+              </button>
+            )
+          }}
         </For>
       </div>
       <div class="tia-row tia-wrap">
@@ -627,6 +708,10 @@ function Review(props: {
   target: (plc: string, on: boolean) => void
   values: (on: boolean) => void
   copy: (acceptIdentityRisk?: boolean) => void
+  /** Asks the engine again whether the project is saved now (win.check_saved), after the user saved it in TIA Portal. */
+  checkSaved: () => void
+  /** Reads the PLCs again (win.read_again) and comes back to the review with the same PLC with the change. */
+  readAgain: () => void
   back: () => void
 }) {
   const ctx = usePlugin<typeof definition>()
@@ -751,6 +836,14 @@ function Review(props: {
           {ctx.t("rollout.review.refusal", { reason: props.screen()?.copyRefusal ?? "" })}
         </p>
       </Show>
+      <Show when={props.screen()?.projectModified}>
+        <ctx.ui.Button variant="contrast" onClick={props.checkSaved}>
+          {ctx.t("rollout.review.checkSaved")}
+        </ctx.ui.Button>
+      </Show>
+      <button type="button" class="tia-chip" aria-pressed={false} onClick={props.readAgain}>
+        {ctx.t("rollout.readAgain")}
+      </button>
       <div class="tia-row">
         <ctx.ui.Button variant="ghost" onClick={props.back}>
           {ctx.t("common.back")}
@@ -974,6 +1067,8 @@ function Settings(props: {
   remove: (group: number) => void
   /** Puts a PLC in the group with that number on the screen, or in no group. */
   move: (plc: string, group: number | undefined) => void
+  /** One step back to the start screen (win.back). */
+  back: () => void
 }) {
   const ctx = usePlugin<typeof definition>()
   const own = () => props.screen()?.settingsOpenedAs === "OwnValues"
@@ -1068,6 +1163,9 @@ function Settings(props: {
           </ctx.ui.Button>
         </Show>
       </div>
+      <ctx.ui.Button variant="ghost" onClick={props.back}>
+        {ctx.t("common.back")}
+      </ctx.ui.Button>
     </div>
   )
 }

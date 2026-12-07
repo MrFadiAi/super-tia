@@ -171,7 +171,6 @@ export const register = Effect.fn("SuperTia.prompt")(function* (
   // defaults or injects plcName, and never fires for unbound or unfocused sessions.
   yield* ctx.tool.hook("execute.after", (event) =>
     Effect.gen(function* () {
-      if (!event.tool.startsWith(`${TIA_SERVER}_`)) return
       const bound = yield* binding(event.sessionID)
       if (!bound) return
       const violation = outOfFocus(event.input, event.tool, bound)

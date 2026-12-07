@@ -27,7 +27,7 @@ public static class HmiScreens
 
     public static Dictionary<string, object?> Common(HmiFlow flow, string? stateDir)
     {
-        return MergeJson.Model(
+        var model = MergeJson.Model(
             ("window", "hmi"), ("state", flow.State), ("busy", flow.Busy), ("isBusy", flow.IsBusy), ("jobStarted", flow.JobStarted),
             ("notice", flow.Notice), ("error", flow.Error), ("waitHint", flow.WaitHint),
             ("project", flow.Project), ("projects", flow.Projects), ("projectChoices", flow.ProjectChoices),
@@ -38,6 +38,9 @@ public static class HmiScreens
             ("readAt", flow.ReadAt), ("hasReading", flow.Reading != null), ("readingFolder", flow.Reading?.Dir),
             ("readingPanels", flow.Reading?.Hmis.Select(h => MergeJson.Model(("name", h.Name), ("softwareName", h.SoftwareName), ("tags", h.Tags.Count), ("connections", h.Connections))).ToList()),
             ("plansFolder", flow.Store.Root));
+        // The running job's id rides every screen so a client that closed mid-job can follow it again.
+        if (flow.JobId.Length > 0) model["jobId"] = flow.JobId;
+        return model;
     }
 
     /// <summary>What a screen shows while a job runs (read by job.status from another thread).</summary>
@@ -46,6 +49,7 @@ public static class HmiScreens
         var model = MergeJson.Model(
             ("window", "hmi"), ("state", flow.State), ("busy", flow.Busy), ("isBusy", flow.IsBusy), ("jobStarted", flow.JobStarted), ("waitHint", flow.WaitHint),
             ("notice", flow.Notice), ("error", flow.Error));
+        if (flow.JobId.Length > 0) model["jobId"] = flow.JobId;
         switch (flow.State)
         {
             case WindowState.Reading:

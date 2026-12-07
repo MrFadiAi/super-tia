@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { cardOf, upsert, versionsOf } from "./scan"
+import { cardOf, identityCardOf, upsert, versionsOf } from "./scan"
 
 const entry = {
   name: "Project",
@@ -70,5 +70,56 @@ describe("upsert", () => {
     const second = cardOf({ version: 21, entry: { ...entry, version: 21 } })
     const cards = upsert(upsert(undefined, first, 16), second, 21)
     expect(upsert(cards, undefined, 16)).toEqual([second])
+  })
+
+  test("an identity card is replaced by the full card of the same version", () => {
+    const identity = identityCardOf(18, { running: true, instances: [{ projectPath: "D:/Proj/Plant" }] })
+    const full = cardOf({ version: 18, entry })
+    expect(identity).toBeDefined()
+    expect(upsert([identity!], full, 18)).toEqual([full])
+  })
+})
+
+describe("identityCardOf", () => {
+  const session = (running?: boolean, paths: (string | null)[] = []) => ({
+    requestedVersion: 21,
+    running,
+    instances: paths.map((projectPath) => ({ projectPath })),
+  })
+
+  test("a running version with a readable project path is the card, devices pending", () => {
+    expect(identityCardOf(21, session(true, ["D:/Proj/Plant"]))).toEqual({
+      version: 21,
+      displayName: "TIA Portal V21",
+      plcs: [],
+      hmis: [],
+      pending: true,
+      status: { path: "D:/Proj/Plant" },
+    })
+  })
+
+  test("the first readable project path wins", () => {
+    expect(identityCardOf(21, session(true, [null, "D:/Proj/Plant"]))?.status?.path).toBe("D:/Proj/Plant")
+  })
+
+  test("a running version whose project cannot be read yet is a bare pending card", () => {
+    expect(identityCardOf(21, session(true, [null]))).toEqual({
+      version: 21,
+      displayName: "TIA Portal V21",
+      plcs: [],
+      hmis: [],
+      pending: true,
+    })
+  })
+
+  test("a version that does not run is no card", () => {
+    expect(identityCardOf(16, session(false))).toBeUndefined()
+    expect(identityCardOf(16, session(false, ["D:/Proj/Plant"]))).toBeUndefined()
+  })
+
+  test("no session (an unreadable answer) is no card", () => {
+    expect(identityCardOf(18, undefined)).toBeUndefined()
+    expect(identityCardOf(18, {})).toBeUndefined()
+    expect(identityCardOf(18, session(undefined))).toBeUndefined()
   })
 })

@@ -61,6 +61,10 @@ public static class WindowActions
             return Screen();
         });
         router.Register("win.status", (a, j) => { Project(a); return Screen(); });
+        // The live screen while a job of this window runs: the router answers win.status with it at once,
+        // without queueing behind the job (see MergeRouter.Dispatch), so a panel that reopens mid-job can
+        // find the running job and follow it.
+        router.RegisterStatusScreen("win.status", () => WindowScreens.Progress(flow()));
         router.Register("win.set_copy_kind", (a, j) => { var f = flow(); f.SetCopyKind(a.String("kind") ?? ""); return Screen(); });
         router.Register("win.tick_family", (a, j) => { var f = flow(); f.TickFamily(a.String("family") ?? "", a.Bool("on")); return Screen(); });
         router.Register("win.read_everything", (a, j) => { var f = flow(); f.ReadEverything = a.Bool("on"); return Screen(); });
@@ -173,7 +177,9 @@ public static class WindowActions
     {
         refusals.Forget();
         job!.Progress = () => WindowScreens.Progress(f);
+        f.JobId = job.Id;
         call();
+        f.JobId = "";
         return Ended(f, job, refusals, WindowScreens.Of(f, stateDir()));
     }
 
@@ -192,7 +198,9 @@ public static class WindowActions
         refusals.Forget();
         job!.Stopper = () => f.StopAfterThisPlc();
         job!.Progress = () => WindowScreens.Progress(f);
+        f.JobId = job.Id;
         var written = confirm();
+        f.JobId = "";
         // A copy that stopped on request ends in the result screen; its summary names the PLCs that were not touched.
         if (f.Summary?.NotTouched.Count > 0) job!.SetStoppedOnRequest();
         var model = WindowScreens.Of(f, stateDir());

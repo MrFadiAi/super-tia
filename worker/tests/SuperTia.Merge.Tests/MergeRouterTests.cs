@@ -301,4 +301,48 @@ public class MergeRouterTests
         Assert.Equal("D:\\Proj\\Test.ap18", host.Jobs.Find(current)!.ProjectPath);
     }
 
+    [Fact]
+    public async Task A_status_read_is_answered_at_once_while_a_job_of_its_window_runs()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        using var host = new Host();
+        host.Router.RegisterStatusScreen("win.status", () => MergeJson.Model(("state", "Reading"), ("isBusy", true), ("jobId", "7")));
+        host.Router.Register("win.read", (a, j) => { host.EngineThreadId = Environment.CurrentManagedThreadId; gate.Wait(Short); return MergeJson.Model(("state", "Pick")); });
+        var id = host.JobId(host.Router.Dispatch("win.read", "{}"));
+        for (var i = 0; i < 500 && !host.Router.IsJobRunning; i++) Thread.Sleep(10);
+        Thread.Sleep(100); // the running-job marker is set just after the busy flag
+
+        // The probe is answered while the job still runs: the snapshot, not the queued full screen.
+        var json = host.Json(await Task.Run(() => host.Router.Dispatch("win.status", "{}")).WaitAsync(Short));
+        Assert.Equal("Reading", json.GetProperty("state").GetString());
+        Assert.Equal("7", json.GetProperty("jobId").GetString());
+        Assert.Equal(0, host.Calls); // the full-screen handler never ran
+
+        gate.Set();
+        Assert.Equal("done", host.WaitFor(id).GetProperty("state").GetString());
+        var full = host.Json(host.Router.Dispatch("win.status", "{}"));
+        Assert.Equal("Start", full.GetProperty("state").GetString());
+        Assert.Equal(1, host.Calls);
+    }
+
+    [Fact]
+    public async Task A_status_read_still_queues_while_a_cli_job_runs()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        using var host = new Host();
+        host.Router.RegisterStatusScreen("win.status", () => MergeJson.Model(("state", "Reading")));
+        host.Router.Register("cli.sync", (a, j) => { gate.Wait(Short); return MergeJson.Model(("code", 0)); });
+        var id = host.JobId(host.Router.Dispatch("cli.sync", "{}"));
+        for (var i = 0; i < 500 && !host.Router.IsJobRunning; i++) Thread.Sleep(10);
+        Thread.Sleep(100); // the running-job marker is set just after the busy flag
+
+        // The window flow rests during a cli.* job: the status read queues behind it, as before.
+        var probe = Task.Run(() => host.Router.Dispatch("win.status", "{}"));
+        Thread.Sleep(150);
+        Assert.False(probe.IsCompleted);
+
+        gate.Set();
+        Assert.Equal("Start", host.Json(await probe.WaitAsync(Short)).GetProperty("state").GetString());
+    }
+
 }

@@ -25,6 +25,9 @@ export type Card = {
   error?: string
   status?: ProjectStatus
   needsApproval?: boolean
+  /** True while the version's devices are still being read: the card shows the project already
+   * (from the fast identity read) and the devices section says the read is on its way. */
+  pending?: boolean
 }
 
 /**
@@ -36,6 +39,36 @@ export function versionsOf(answer: { installedVersions?: readonly { majorVersion
   const versions = listed.flatMap((item) => (item.majorVersion == null ? [] : [item.majorVersion]))
 
   return versions.length > 0 ? [...new Set(versions)].sort((left, right) => left - right) : undefined
+}
+
+/** What get_tia_version names of one TIA Portal version when it is asked with tiaVersion: whether it is running,
+ * and which project each running instance has open. The picker reads a version's identity from here first,
+ * because the call never attaches to TIA Portal — finding is not connecting — and answers in seconds, where the
+ * full scan attaches and walks every device of the project, which can take a minute. */
+export type IdentitySession = {
+  running?: boolean
+  instances?: readonly { projectPath?: string | null }[] | null
+}
+
+/**
+ * The picker's project card of one version from the fast identity read alone: a running version with a readable
+ * project path becomes its card (devices still pending), a running version whose project cannot be read right
+ * now (TIA Portal is busy) a bare pending card. Undefined otherwise — but only an explicit "not running" proves
+ * the version is down: a session without `running` (TIA Portal too busy to answer the read) proves nothing, and
+ * the caller lets that version's full scan decide.
+ */
+export function identityCardOf(version: number, session: IdentitySession | undefined): Card | undefined {
+  if (session?.running !== true) return undefined
+
+  const path = (session.instances ?? [])
+    .flatMap((instance) => (instance.projectPath ? [instance.projectPath] : []))
+    .find((path) => path.length > 0)
+
+  const card: Card = { version, displayName: `TIA Portal V${version}`, plcs: [], hmis: [], pending: true }
+
+  if (path) card.status = { path }
+
+  return card
 }
 
 /** The card of one version's scan: the project, its devices, and the status read where the scan gave none. */

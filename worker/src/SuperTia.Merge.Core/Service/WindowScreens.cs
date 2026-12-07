@@ -47,6 +47,7 @@ public static class WindowScreens
             ("snapshotDir", flow.SnapshotDir), ("readAt", flow.ReadAt), ("readingSummary", flow.ReadingSummary),
             ("hasReading", flow.Snapshot != null), ("plcsRead", flow.Snapshot?.Plcs),
             ("interruptedCopy", flow.InterruptedCopy));
+        if (flow.JobId.Length > 0) model["jobId"] = flow.JobId;
         return model;
     }
 
@@ -56,6 +57,7 @@ public static class WindowScreens
         var model = MergeJson.Model(
             ("state", flow.State), ("busy", flow.Busy), ("isBusy", flow.IsBusy), ("jobStarted", flow.JobStarted), ("waitHint", flow.WaitHint),
             ("notice", flow.Notice), ("error", flow.Error));
+        if (flow.JobId.Length > 0) model["jobId"] = flow.JobId;
         switch (flow.State)
         {
             case WindowState.Reading:

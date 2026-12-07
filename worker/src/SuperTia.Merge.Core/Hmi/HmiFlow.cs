@@ -67,6 +67,10 @@ public sealed partial class HmiFlow
     /// <summary>When the job that runs now began; null when nothing runs.</summary>
     public DateTime? JobStarted { get; private set; }
 
+    /// <summary>The id of the job that runs now; empty when nothing runs. The screens name it, so a client that
+    /// closed mid-job can find the job again and follow it (the app's roll-out panel does).</summary>
+    public string JobId { get; internal set; } = "";
+
     /// <summary>
     /// Whether TIA Portal's allow list has exactly this program (the "Yes to all" of its question): true or false when
     /// the window could read the list, null when not. It decides what the window says while TIA Portal does not answer.
