@@ -479,3 +479,11 @@
   opacity: 0.5;
   pointer-events: none;
 }
+
+/* The busy segment of the session-header pill: what another chat is doing with the worker right now. */
+.tia-bar-busy {
+  color: var(--color-text-muted-base, var(--color-text-base));
+  border-left: 1px solid var(--color-border-weak-base);
+  padding-left: 8px;
+  min-width: 0;
+}

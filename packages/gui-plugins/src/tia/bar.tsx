@@ -1,7 +1,8 @@
-import { createSignal, onCleanup } from "solid-js"
+import { createSignal, onCleanup, Show } from "solid-js"
 import { createKeyed, type Context, type MountedSession, usePlugin } from "@opencode/plugin/gui"
 import type { Status } from "@opencode/schema/supertia"
 import { api, message, ready, unloaded } from "./api"
+import { busyRowsOf, type BusyRow } from "./busy"
 import type definition from "./index"
 
 /**
@@ -14,6 +15,7 @@ export default function Bar(props: { session: () => MountedSession; compact: () 
   const ctx = usePlugin<typeof definition>()
   const [status, setStatus] = createSignal<Status | undefined>()
   const [failed, setFailed] = createSignal<string | undefined>()
+  const [busy, setBusy] = createSignal<readonly BusyRow[]>([])
 
   // Read for each session the row shows; a change of the settings or of a binding in this workspace is read again.
   createKeyed(
@@ -47,6 +49,19 @@ export default function Bar(props: { session: () => MountedSession; compact: () 
         })
 
       void read()
+
+      // The A1 busy chain, made visible: poll the worker's busy state modestly while the row is shown,
+      // so a chat can see that another chat's long call holds the worker (the extract incident). The
+      // worker_status call is host-local — it never touches TIA Portal and never takes the busy gate.
+      const tick = () => {
+        void call.tool("worker_status").then(
+          (answer) => setBusy(busyRowsOf(answer.text)),
+          () => setBusy([]),
+        )
+      }
+      tick()
+      const poll = setInterval(tick, 4000)
+      onCleanup(() => clearInterval(poll))
     },
     { equals: (previous, next) => previous === next },
   )
@@ -61,12 +76,25 @@ export default function Bar(props: { session: () => MountedSession; compact: () 
     return props.compact() ? ctx.t("bar.chip", { version: binding.tiaVersion }) : `${ctx.t("bar.chip", { version: binding.tiaVersion })} · ${binding.project}`
   }
 
+  const busyLabel = () =>
+    busy()
+      .map((row) => {
+        const waiting = row.waiting > 0 ? ctx.t("bar.busyWaiting", { count: String(row.waiting) }) : ""
+        return ctx.t("bar.busy", { version: String(row.version), method: row.method }) + waiting
+      })
+      .join(" · ")
+
   const title = () => {
     const binding = bound()
 
     if (failed()) return ctx.t("portal.failed", { message: failed() ?? "" })
 
-    return binding ? ctx.t("bound.title", { version: binding.tiaVersion, project: binding.project }) : ctx.t("unbound.title")
+    const base = binding
+      ? ctx.t("bound.title", { version: String(binding.tiaVersion), project: binding.project })
+      : ctx.t("unbound.title")
+    const busyText = busy()
+    if (busyText.length === 0) return base
+    return base + "\n" + busyText.map((row) => ctx.t("bar.busyTitle", { version: String(row.version), method: row.method, seconds: String(row.seconds), count: String(row.waiting) })).join("\n")
   }
 
   return (
@@ -74,6 +102,9 @@ export default function Bar(props: { session: () => MountedSession; compact: () 
       <button type="button" class="tia-bar" data-bound={!!bound()} data-testid="tia-bar" onClick={() => props.openPicker(ctx)}>
         <ctx.ui.Icon name={ctx.icons.tia} size="small" />
         <span class="truncate">{label()}</span>
+        <Show when={busy().length > 0}>
+          <span class="tia-bar-busy truncate">{busyLabel()}</span>
+        </Show>
       </button>
     </ctx.ui.Tooltip>
   )

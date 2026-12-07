@@ -37,6 +37,9 @@ export default {
   // ---- session header bar
   "bar.chip": "TIA V{{version}}",
   "bar.chipUnbound": "TIA Portal",
+  "bar.busy": "V{{version}} busy with {{method}}",
+  "bar.busyWaiting": " · {{count}} waiting",
+  "bar.busyTitle": "V{{version}}: busy with {{method}} ({{seconds}} s in flight, {{count}} call(s) waiting) — another chat is working with this TIA Portal version; its tools wait in line.",
   "bar.change": "Change project or devices…",
 
   // ---- project picker
