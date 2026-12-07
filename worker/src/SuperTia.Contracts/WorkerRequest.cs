@@ -7,6 +7,11 @@ public class WorkerRequest
     /// <summary>merge: what to do; one of the actions in worker/docs/merge-actions.md.</summary>
     public string? MergeAction { get; set; }
 
+	/// <summary>Opt-in: the worker host may emit interim {"type":"progress",...} stdout lines before
+	/// the one response line; the client only dispatches them when it asked for them. Old hosts ignore
+	/// the unknown field; old clients never set it, so the wire stays byte-identical for them.</summary>
+	public bool Progress { get; set; }
+
     /// <summary>merge: the arguments of the action, as JSON.</summary>
     public string? MergeArgs { get; set; }
 
@@ -29,6 +34,9 @@ public class WorkerRequest
     /// <summary>knowhow_unlock: the know-how protection password (provided once by the user, then cached to disk).</summary>
     public string? Password { get; set; }
 
+    /// <summary>The audit actor: the app's plugin overwrites this per session, so the model cannot spoof it. Client-asserted otherwise - documented trust level.</summary>
+    public string? Actor { get; set; }
+
     public bool AllowTiaConfirmations { get; set; }
 
     public string? Query { get; set; }
@@ -42,6 +50,23 @@ public class WorkerRequest
     public string? IpAddress { get; set; }
 
     public string? SubnetMask { get; set; }
+
+    /// <summary>read_plc_values / test_plc_connection: the CPU to target, by device or
+    /// software name (resolved against the open project).</summary>
+    public string? Cpu { get; set; }
+
+    /// <summary>read_plc_values / test_plc_connection: explicit CPU IP override (skips the TIA
+    /// session entirely - no project attach needed for a bare-IP read).</summary>
+    public string? CpuIp { get; set; }
+
+    /// <summary>read_plc_values / test_plc_connection: explicit rack (default 0).</summary>
+    public int? Rack { get; set; }
+
+    /// <summary>read_plc_values / test_plc_connection: explicit slot (default 1).</summary>
+    public int? Slot { get; set; }
+
+    /// <summary>read_plc_values: the absolute-address items to read (address + optional decode type).</summary>
+    public System.Collections.Generic.List<SuperTia.Contracts.PlcValueItemInfo>? Items { get; set; }
 
     public string? PnDeviceName { get; set; }
 
@@ -146,6 +171,19 @@ public class WorkerRequest
     public string? ArchiveMode { get; set; }
 
     public bool SaveBeforeArchive { get; set; } = true;
+
+    /// <summary>Archive a CLOSED project headless (a scoped WithoutUserInterface TiaPortal opens the
+    /// .apNN, archives, closes). The host refuses when any running instance holds the project.</summary>
+    public bool AllowClosedProject { get; set; }
+
+    /// <summary>The .zapNN archive file for retrieve_project.</summary>
+    public string? RetrieveZapPath { get; set; }
+
+    /// <summary>The destination folder for retrieve_project.</summary>
+    public string? RetrieveDirectory { get; set; }
+
+    /// <summary>Path to a global library file (.al16/.al18/.al21) for list_global_library.</summary>
+    public string? LibraryPath { get; set; }
 
     public bool SaveBeforeClose { get; set; } = true;
 

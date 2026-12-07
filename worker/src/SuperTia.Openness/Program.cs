@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Siemens.Engineering;
+using Siemens.Engineering.SW;
+using Sharp7;
 using SuperTia.Contracts;
 using SuperTia.Openness.Openness;
 using WorkerTiaPortalSession = SuperTia.Openness.Openness.TiaPortalSession;
@@ -184,6 +186,11 @@ internal static class Program
                 "duplicate_block"     => DuplicateBlock(request),
                 "delete_block"        => DeleteBlock(request),
                 "list_tag_tables"     => ListTagTables(request),
+                "test_plc_connection"  => TestPlcConnection(request),
+                "read_plc_values"      => ReadPlcValues(request),
+                "protection_report"    => ProtectionReport(request),
+                "hmi_users_read"       => HmiUsersRead(request),
+                "project_users_read"   => ProjectUsersRead(request),
                 "compile_check"       => CompileCheck(request),
                 "create_tag_table"    => CreateTagTable(request),
                 "delete_tag_table"    => DeleteTagTable(request),
@@ -199,6 +206,8 @@ internal static class Program
                 "save_project"        => SaveProject(request),
                 "save_project_as"     => SaveProjectAs(request),
                 "archive_project"     => ArchiveProject(request),
+                "retrieve_project"    => RetrieveProject(request),
+                "list_global_library" => ListGlobalLibrary(request),
                 "close_project"       => CloseProject(request),
                 "read_block_interface" => ReadBlockInterface(request),
                 "export_plc_type"     => ExportPlcType(request),
@@ -211,6 +220,7 @@ internal static class Program
                 "import_hmi_screen"   => ImportHmiScreen(request),
                 "create_hmi_screen"   => CreateHmiScreen(request),
                 "list_hmi_tags"       => HmiTagOps.List(request),
+                "list_hmi_classic_tags" => ListHmiClassicTags(request),
                 "create_hmi_tag"      => HmiTagOps.Mutate(request),
                 "update_hmi_tag"      => HmiTagOps.Mutate(request),
                 "delete_hmi_tag"      => HmiTagOps.Mutate(request),
@@ -1356,8 +1366,21 @@ internal static class Program
             }
 
             var blocks = new List<ExtractedBlockInfo>(roster.Count);
+            // Opt-in progress: when the caller set request.Progress, emit throttled interim lines
+            // ("block 47/162: name") on stdout BEFORE the one response line; the client dispatches
+            // them and keeps waiting. Without the flag nothing is written — old clients are safe.
+            var progress = request.Progress
+                ? new WorkerProgressThrottle(everyN: 10, minInterval: TimeSpan.FromMilliseconds(500))
+                : null;
+            var done = 0;
             foreach (var entry in roster)
             {
+                done++;
+                if (progress is not null && progress.ShouldEmit(done))
+                {
+                    Console.Out.WriteLine(WorkerProgressWire.Line(done, roster.Count, "block " + done + "/" + roster.Count + ": " + entry.Name));
+                    Console.Out.Flush();
+                }
                 string source = string.Empty;
                 string xml = string.Empty;
                 try
@@ -1949,6 +1972,37 @@ internal static class Program
 
     private static WorkerResponse ArchiveProject(WorkerRequest request)
     {
+        // Closed-project headless archive: a scoped WithoutUserInterface instance opens the .apNN
+        // only when NO running instance holds it (a .apNN open elsewhere cannot be opened twice).
+        if (request.AllowClosedProject && !string.IsNullOrWhiteSpace(request.ProjectPath))
+        {
+            if (!request.Confirm)
+            {
+                return Failure("Operation not confirmed. Set confirm=true to proceed with the project operation.");
+            }
+            try
+            {
+                var holder = ProjectLifecycleGuards.FindOpenInstance(
+                    TiaPortal.GetProcesses().Select(p => (string?)p.ProjectPath?.FullName).ToList(),
+                    request.ProjectPath!);
+                if (holder is not null)
+                {
+                    return Failure($"'{request.ProjectPath}' is open in a running TIA Portal instance. " +
+                                   "Archive it through the attached session (drop allowClosedProject), or close the instance first.");
+                }
+                var closed = ProjectLifecycleExtended.ArchiveClosedProject(
+                    request.ProjectPath!,
+                    request.ArchiveDirectory!,
+                    request.ArchiveName!,
+                    request.ArchiveMode ?? ArchiveModeNames.Compressed);
+                return new WorkerResponse { Success = true, Payload = JsonSerializer.Serialize(closed, JsonOptions) };
+            }
+            catch (Exception ex)
+            {
+                return Failure(LifecycleErrorMessage(ex));
+            }
+        }
+
         return ProjectLifecycle(
             request,
             session => ProjectLifecycleService.ArchiveProject(
@@ -1959,6 +2013,74 @@ internal static class Program
                 request.ArchiveMode ?? ArchiveModeNames.Compressed,
                 request.SaveBeforeArchive),
             requiresConfirm: true);
+    }
+
+    /// <summary>retrieve_project: a scoped headless instance retrieves the .zapNN into a folder,
+    /// closes the project and disposes. Machine-wide exclusivity (WriteGate) keeps it out of
+    /// concurrent operations.</summary>
+    private static WorkerResponse RetrieveProject(WorkerRequest request)
+    {
+        if (!request.Confirm)
+        {
+            return Failure("Operation not confirmed. Set confirm=true to proceed with retrieving an archive.");
+        }
+        try
+        {
+            var result = ProjectLifecycleExtended.RetrieveProject(request.RetrieveZapPath!, request.RetrieveDirectory!);
+            return new WorkerResponse { Success = true, Payload = JsonSerializer.Serialize(result, JsonOptions) };
+        }
+        catch (Exception ex)
+        {
+            return Failure(LifecycleErrorMessage(ex));
+        }
+    }
+
+    /// <summary>list_global_library: read-only type listing of a .alNN; opens in the attached
+    /// session when the request names an open project, otherwise in a scoped headless instance.</summary>
+    private static WorkerResponse ListGlobalLibrary(WorkerRequest request)
+    {
+        try
+        {
+            WorkerTiaPortalSession? attached = null;
+            var useAttached = !string.IsNullOrWhiteSpace(request.ProjectPath) && TiaPortal.GetProcesses().Any();
+            if (useAttached)
+            {
+                attached = new WorkerTiaPortalSession(request.AllowTiaConfirmations, request.TiaVersion);
+                attached.EnsureConnected();
+                if (!string.IsNullOrEmpty(request.ProjectPath))
+                {
+                    attached.OpenProject(request.ProjectPath!);
+                }
+            }
+            try
+            {
+                var payload = ProjectLifecycleExtended.ListGlobalLibrary(attached, request.LibraryPath!);
+                return new WorkerResponse { Success = true, Payload = payload };
+            }
+            finally
+            {
+                attached?.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            return Failure(LifecycleErrorMessage(ex));
+        }
+    }
+
+    /// <summary>Honest lifecycle error text: known TIA failure classes name their cause and fix.</summary>
+    private static string LifecycleErrorMessage(Exception ex)
+    {
+        if (ex.Message.Contains("MissingProducts", StringComparison.OrdinalIgnoreCase))
+        {
+            return "The archive needs optional TIA Portal products this machine does not have installed. " +
+                   "Retrieve it on a machine with those products, or install them and try again.";
+        }
+        if (ex is EngineeringException)
+        {
+            return $"TIA Portal operation failed: {ex.Message}";
+        }
+        return ex.Message;
     }
 
     private static WorkerResponse CloseProject(WorkerRequest request)
@@ -2266,41 +2388,48 @@ internal static class Program
             // across ALL TIA versions (V16, V18, V21+), rather than relying on the
             // Openness API which returns minimal data and fails entirely on V16.
             var isDetailMode = !string.Equals(request.Mode, "list", StringComparison.OrdinalIgnoreCase);
-            if (isDetailMode && !string.IsNullOrEmpty(request.DeviceName))
+            if (isDetailMode)
             {
+                // XML enrichment for every device of the result, not only when a deviceName was
+                // given: the Openness API alone returns minimal data and fails entirely on V16.
+                // HmiScreenDetailReader bounds the exports (150) and keeps API items as fallback.
+                HmiScreenDetailReader.Enrich(session.Project!, screens);
+            }
+            else
+            {
+                // List mode: classic panels often answer ItemCount 0/null from the API alone.
+                // Fill the count via one bounded XML export per screen (cap 150, then note).
+                var counted = 0;
+                var capped = false;
                 foreach (var device in screens)
                 {
                     foreach (var screen in device.Screens)
                     {
+                        if (counted >= HmiScreenDetailReader.MaxEnrichedScreens)
+                        {
+                            capped = true;
+                            break;
+                        }
+                        if (screen.ItemCount is > 0)
+                        {
+                            continue;
+                        }
                         try
                         {
                             var xml = HmiScreenExporter.Export(session.Project!, device.DeviceName, screen.ScreenName);
-
-                            var parsedItems = HmiScreenXmlParser.Parse(xml);
-                            if (parsedItems.Count > 0)
-                            {
-                                screen.Items = parsedItems;
-                                screen.ItemCount = parsedItems.Count;
-                            }
-                            else
-                            {
-                                // Parser found nothing — keep API results if any, else save raw XML
-                                if (screen.Items.Count == 0)
-                                {
-                                    var tempPath = Path.Combine(
-                                        Path.GetTempPath(),
-                                        $"hmi_screen_{device.DeviceName}_{screen.ScreenName}.xml");
-                                    File.WriteAllText(tempPath, xml);
-                                    screen.RawXml = $"Full XML saved to: {tempPath} ({xml.Length:N0} chars). Parser returned no items.";
-                                }
-                            }
+                            counted++;
+                            screen.ItemCount = HmiScreenXmlParser.Parse(xml).Count;
                         }
                         catch (Exception ex)
                         {
-                            // XML export failed — keep whatever the API returned
-                            Console.Error.WriteLine($"XML export/parse for '{screen.ScreenName}' failed: {ex.Message}");
+                            Console.Error.WriteLine($"item count for '{screen.ScreenName}' unavailable: {ex.Message}");
                         }
                     }
+                    if (capped) break;
+                }
+                if (capped)
+                {
+                    Console.Error.WriteLine($"[BROWSE] item counts capped at {HmiScreenDetailReader.MaxEnrichedScreens} screens; narrow with deviceName.");
                 }
             }
 
@@ -2434,6 +2563,45 @@ internal static class Program
             return Failure(ex.Message);
         }
         catch (System.IO.IOException ex)
+        {
+            return Failure(ex.Message);
+        }
+    }
+
+    private static WorkerResponse ListHmiClassicTags(WorkerRequest request)
+    {
+        try
+        {
+            using var session = WorkerSessionCache.Rent(request.TiaVersion, request.ProjectPath);
+
+            session.EnsureConnected();
+
+            if (!string.IsNullOrEmpty(request.ProjectPath))
+            {
+                session.OpenProject(request.ProjectPath!);
+            }
+
+            if (session.Project is null)
+            {
+                return Failure("No project is open. Provide a projectPath argument or open a project in TIA Portal.");
+            }
+
+            var payload = HmiClassicTagReader.Read(session.Project, request.DeviceName);
+            return new WorkerResponse
+            {
+                Success = true,
+                Payload = JsonSerializer.Serialize(payload, JsonOptions)
+            };
+        }
+        catch (EngineeringException ex)
+        {
+            return Failure($"TIA Portal operation failed: {ex.Message}");
+        }
+        catch (NonRecoverableException ex)
+        {
+            return Failure($"TIA Portal was closed unexpectedly: {ex.Message}. Please restart TIA Portal and try again.");
+        }
+        catch (InvalidOperationException ex)
         {
             return Failure(ex.Message);
         }
@@ -3033,6 +3201,391 @@ internal static class Program
         {
             return Failure(ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Resolve the live-read endpoint: an explicit CpuIp skips the TIA session entirely;
+    /// otherwise resolve the cpu name against the open project (device or software name)
+    /// and read the PROFINET address from its hardware configuration.
+    /// </summary>
+    private static (string? Error, string Ip, int Rack, int Slot, PlcSoftware? Plc) ResolveLiveEndpoint(
+        WorkerRequest request,
+        out PlcSoftware? plcSoftware)
+    {
+        plcSoftware = null;
+        if (!string.IsNullOrWhiteSpace(request.CpuIp))
+        {
+            return (null, request.CpuIp.Trim(),
+                request.Rack ?? CpuEndpointResolver.DefaultRack,
+                request.Slot ?? CpuEndpointResolver.DefaultSlot, null);
+        }
+
+        using var session = WorkerSessionCache.Rent(request.TiaVersion, request.ProjectPath);
+        session.EnsureConnected();
+        if (!string.IsNullOrEmpty(request.ProjectPath))
+        {
+            session.OpenProject(request.ProjectPath!);
+        }
+
+        if (session.Project is null)
+        {
+            return ("No project is open: pass cpu as an explicit ip with rack/slot, or open a project.", "", 0, 0, null);
+        }
+
+        var name = string.IsNullOrWhiteSpace(request.Cpu) ? request.PlcName : request.Cpu;
+        var (device, plc) = PlcSoftwareFinder.ResolveUnique(session.Project, name);
+        plcSoftware = plc;
+        var result = CpuEndpointResolver.Resolve(name ?? "", null, request.Rack, request.Slot, _ => plc);
+        return (result.Error, result.Ip, result.Rack, result.Slot, plc);
+    }
+
+    private static WorkerResponse TestPlcConnection(WorkerRequest request)
+    {
+        try
+        {
+            var (endpointError, ip, rack, slot, _) = ResolveLiveEndpoint(request, out _);
+            if (endpointError is not null)
+            {
+                return Failure(endpointError);
+            }
+
+            var client = new S7ReadonlyClient();
+            try
+            {
+                var connectError = client.ConnectTo(ip, rack, slot);
+                if (connectError is not null)
+                {
+                    return Failure($"CPU {ip} (rack {rack}, slot {slot}): {connectError}");
+                }
+
+                int status = 0;
+                var statusError = client.PlcGetStatus(ref status);
+                var statusText = statusError ?? (status == 0x08 ? "run" : status == 0x04 ? "stop" : "unknown");
+
+                var orderInfo = default(S7Client.S7OrderCode);
+                var order = "";
+                if (client.GetOrderCode(ref orderInfo) is null)
+                {
+                    order = orderInfo.Code;
+                }
+
+                var protectionText = "unknown";
+                var protection = default(S7Client.S7Protection);
+                if (client.GetProtection(ref protection) is null)
+                {
+                    protectionText = $"level {protection.sch_schal}";
+                }
+
+                return new WorkerResponse
+                {
+                    Success = true,
+                    Payload = JsonSerializer.Serialize(new { ip, rack, slot, status = statusText, orderCode = order, protection = protectionText }, JsonOptions),
+                };
+            }
+            finally
+            {
+                client.Disconnect();
+            }
+        }
+        catch (Exception ex)
+        {
+            return Failure(ex.Message);
+        }
+    }
+
+    private static WorkerResponse ReadPlcValues(WorkerRequest request)
+    {
+        try
+        {
+            var items = request.Items ?? new System.Collections.Generic.List<PlcValueItemInfo>();
+            if (items.Count == 0)
+            {
+                return Failure("items is required: give at least one absolute address (e.g. %MW10, %M0.0, DB5.DBD0).");
+            }
+
+            if (items.Count > 20)
+            {
+                return Failure("At most 20 items per call (the S7 read limit). Split the list.");
+            }
+
+            var (endpointError, ip, rack, slot, _) = ResolveLiveEndpoint(request, out _);
+            if (endpointError is not null)
+            {
+                return Failure(endpointError);
+            }
+
+            var client = new S7ReadonlyClient();
+            try
+            {
+                var connectError = client.ConnectTo(ip, rack, slot);
+                if (connectError is not null)
+                {
+                    return Failure($"CPU {ip} (rack {rack}, slot {slot}): {connectError}");
+                }
+
+                var results = new System.Collections.Generic.List<PlcValueReadInfo>();
+                var passwordTried = false;
+                foreach (var item in items)
+                {
+                    var address = S7ValueAddressParser.Parse(item.Address, item.Type);
+                    if (address is null)
+                    {
+                        results.Add(new PlcValueReadInfo(item.Address, item.Type, false, null,
+                            "not a supported absolute address (try %MW10, %M0.0, %I4.0, DB5.DBD0 or %DB5.DBX0.1)"));
+                        continue;
+                    }
+
+                    var read = ReadOnePlcValue(client, request, address, item, passwordTried);
+                    if (read.retryWithPassword)
+                    {
+                        passwordTried = true;
+                    }
+
+                    results.Add(read.info);
+                }
+
+                int succeeded = 0;
+                int failed = 0;
+                foreach (var r in results)
+                {
+                    if (r.Success)
+                    {
+                        succeeded++;
+                    }
+                    else
+                    {
+                        failed++;
+                    }
+                }
+
+                var cpuName = string.IsNullOrWhiteSpace(request.Cpu) ? request.PlcName ?? "" : request.Cpu!;
+                return new WorkerResponse
+                {
+                    Success = true,
+                    Payload = JsonSerializer.Serialize(new PlcValueReadResultInfo(cpuName, ip, rack, slot,
+                        $"connected to {ip} (rack {rack}, slot {slot})",
+                        succeeded, failed, results.Count, false, results), JsonOptions),
+                };
+            }
+            finally
+            {
+                client.Disconnect();
+            }
+        }
+        catch (Exception ex)
+        {
+            return Failure(ex.Message);
+        }
+    }
+
+    private static (bool retryWithPassword, PlcValueReadInfo info) ReadOnePlcValue(
+        S7ReadonlyClient client,
+        WorkerRequest request,
+        S7ValueAddress address,
+        PlcValueItemInfo item,
+        bool passwordTried)
+    {
+        var size = S7ValueAddressParser.ReadBytes(address);
+        var buffer = new byte[size];
+        var error = client.ReadArea((int)address.Area, address.DbNumber, address.Start, address.IsBit ? 1 : size, (int)address.WordLen, buffer);
+        if (error is not null && client.NeedsPassword && !passwordTried && !string.IsNullOrEmpty(request.Password))
+        {
+            var pwError = client.SetSessionPassword(request.Password);
+            if (pwError is null)
+            {
+                // The password opened the session: retry the read once and fall through to decode.
+                error = client.ReadArea((int)address.Area, address.DbNumber, address.Start, address.IsBit ? 1 : size, (int)address.WordLen, buffer);
+            }
+            else
+            {
+                return (true, new PlcValueReadInfo(item.Address, item.Type, false, null, pwError));
+            }
+        }
+
+        if (error is not null)
+        {
+            return (false, new PlcValueReadInfo(item.Address, item.Type, false, null, error));
+        }
+
+        var decodeError = S7ReadonlyClient.DecodeValue(buffer, address, out var value);
+        if (decodeError is not null)
+        {
+            return (false, new PlcValueReadInfo(item.Address, item.Type, false, null, decodeError));
+        }
+
+        return (false, new PlcValueReadInfo(item.Address, item.Type, true, value, null));
+    }
+
+    private static WorkerResponse ProtectionReport(WorkerRequest request)
+    {
+        try
+        {
+            PlcSoftware? plc = null;
+            var (endpointError, ip, rack, slot, _) = ResolveLiveEndpoint(request, out plc);
+            if (endpointError is not null)
+            {
+                return Failure(endpointError);
+            }
+
+            var client = new S7ReadonlyClient();
+            try
+            {
+                var connectError = client.ConnectTo(ip, rack, slot);
+                if (connectError is not null)
+                {
+                    return Failure($"CPU {ip} (rack {rack}, slot {slot}): {connectError}");
+                }
+
+                var report = new ProtectionReportInfo
+                {
+                    Cpu = string.IsNullOrWhiteSpace(request.Cpu) ? request.PlcName ?? "" : request.Cpu!,
+                    Ip = ip,
+                    Rack = rack,
+                    Slot = slot,
+                };
+
+                int status = 0;
+                if (client.PlcGetStatus(ref status) is null)
+                {
+                    report.Status = status == 0x08 ? "run" : status == 0x04 ? "stop" : "unknown";
+                }
+
+                var orderInfo = default(S7Client.S7OrderCode);
+                if (client.GetOrderCode(ref orderInfo) is null)
+                {
+                    report.OrderCode = orderInfo.Code ?? "";
+                }
+
+                var szlError = client.ReadProtectionSecurity(out var security);
+                report.Security = szlError is null
+                    ? security
+                    : new ProtectionSecurityInfo { Level = $"unavailable: {szlError}" };
+                report.PutGet = ProtectionReportDecoder.PutGetVerdict(ProbePutGet(client, request));
+
+                if (plc is not null)
+                {
+                    var counts = ReadProjectCounts(request, request.Cpu ?? request.PlcName);
+                    report.TotalBlocks = counts.totalBlocks;
+                    report.KnowHowProtectedBlocks = counts.knowHowBlocks;
+                    report.ExternallyWritableTags = counts.writableTags;
+                    report.TotalTags = counts.totalTags;
+                }
+                else
+                {
+                    report.Note = "Counts are not available: the CPU was targeted by explicit IP without a project session (pass cpu with projectPath for the block and tag counts).";
+                }
+
+                report.Note = (report.Note + " " + "User names are reported; passwords are never read. Files holding plaintext credentials in or near the project folder are outside TIA protection - review them separately.").Trim();
+                return new WorkerResponse
+                {
+                    Success = true,
+                    Payload = JsonSerializer.Serialize(report, JsonOptions),
+                };
+            }
+            finally
+            {
+                client.Disconnect();
+            }
+        }
+        catch (Exception ex)
+        {
+            return Failure(ex.Message);
+        }
+    }
+
+    /// <summary>The behavioral PUT/GET verdict: one word read from %MW0. Success proves external
+    /// reads are permitted; the refused error proves protection keeps them out; anything else is
+    /// reported with its reason.</summary>
+    private static string? ProbePutGet(S7ReadonlyClient client, WorkerRequest request)
+    {
+        var buffer = new byte[2];
+        return client.ReadArea(0x83, 0, 0, 1, 0x05, buffer);
+    }
+
+    private static WorkerResponse HmiUsersRead(WorkerRequest request)
+    {
+        try
+        {
+            using var session = WorkerSessionCache.Rent(request.TiaVersion, request.ProjectPath);
+            session.EnsureConnected();
+            if (!string.IsNullOrEmpty(request.ProjectPath))
+            {
+                session.OpenProject(request.ProjectPath!);
+            }
+
+            if (session.Project is null)
+            {
+                return Failure("No project is open: pass projectPath or open a project in TIA Portal.");
+            }
+
+            var result = HmiDeviceUserReader.Read(session.Project, request.DeviceName);
+            result.Device = string.IsNullOrWhiteSpace(request.DeviceName)
+                ? $"all devices ({result.Items.Count} item(s) with a user-management feature or none)"
+                : result.Device;
+            return new WorkerResponse
+            {
+                Success = true,
+                Payload = JsonSerializer.Serialize(result, JsonOptions),
+            };
+        }
+        catch (Exception ex)
+        {
+            return Failure(ex.Message);
+        }
+    }
+
+    private static WorkerResponse ProjectUsersRead(WorkerRequest request)
+    {
+        try
+        {
+            using var session = WorkerSessionCache.Rent(request.TiaVersion, request.ProjectPath);
+            session.EnsureConnected();
+            if (!string.IsNullOrEmpty(request.ProjectPath))
+            {
+                session.OpenProject(request.ProjectPath!);
+            }
+
+            if (session.Project is null)
+            {
+                return Failure("No project is open: pass projectPath or open a project in TIA Portal.");
+            }
+
+            var payload = ProjectUserReader.Read(session.Project, request.TiaVersion);
+            return new WorkerResponse
+            {
+                Success = true,
+                Payload = JsonSerializer.Serialize(payload, JsonOptions),
+            };
+        }
+        catch (Exception ex)
+        {
+            return Failure(ex.Message);
+        }
+    }
+
+    /// <summary>The block/tag counts for the protection report, read from the project session
+    /// (the S7 read and this read share the same worker session cache, so the second rent is cheap).</summary>
+    private static (int totalBlocks, int knowHowBlocks, int writableTags, int totalTags) ReadProjectCounts(
+        WorkerRequest request,
+        string? cpuName)
+    {
+        using var session = WorkerSessionCache.Rent(request.TiaVersion, request.ProjectPath);
+        session.EnsureConnected();
+        if (!string.IsNullOrEmpty(request.ProjectPath))
+        {
+            session.OpenProject(request.ProjectPath!);
+        }
+
+        if (session.Project is null)
+        {
+            return (-1, -1, -1, -1);
+        }
+
+        var blocks = BlockListReader.Read(session.Project, cpuName);
+        var tables = TagTableReader.ReadAll(session.Project, cpuName);
+        var addresses = tables.SelectMany(t => t.Tags).Select(t => t.LogicalAddress).ToList();
+        var (writable, total) = ProtectionReportDecoder.WritableTagShare(addresses);
+        return (blocks.Count, blocks.Count(b => b.IsKnowHowProtected), writable, total);
     }
 
     private static WorkerResponse Failure(string error)

@@ -24,8 +24,26 @@ public static class HmiTagTracer
             PlcName = plcNameFilter,
         };
 
-        var devices = HmiScreenReader.Read(project, deviceName, "detail", screenName);
+        var devices = HmiScreenDetailReader.Read(project, deviceName, screenName);
         result.ScreenCount = devices.Sum(d => d.Screens.Count);
+
+        // Classic panel tag rows (V16 Comfort): the map from HMI tag name to the PLC side it
+        // points at, so each binding can be searched by its PLC operand forms too - the
+        // auto-named HMI tag string itself never appears in block source.
+        List<HmiClassicTagRowInfo>? classicRows = null;
+        try
+        {
+            var classic = HmiClassicTagReader.Read(project, deviceName);
+            var shape = classic.GetType().GetProperty("rows") ?? classic.GetType().GetProperty("Rows");
+            if (shape is not null && shape.GetValue(classic) is IEnumerable<HmiClassicTagRowInfo> rows)
+            {
+                classicRows = rows.ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"classic tag rows unavailable: {ex.Message}");
+        }
 
         // Collect (screen, element, tag) bindings from direct tag bindings and animations.
         var bindings = new List<Binding>();
@@ -65,6 +83,9 @@ public static class HmiTagTracer
         result.BindingCount = bindings.Count;
         if (bindings.Count == 0)
         {
+            result.Notes.Add(
+                $"{result.ScreenCount} screen(s) were read via the Openness API and the export-XML parse, but none exposed tag bindings" +
+                " (a classic panel may keep its bindings only in compiled data - use extract_hmi_screens, then trace via the cache keys).");
             return result;
         }
 
@@ -83,7 +104,9 @@ public static class HmiTagTracer
                 break;
             }
 
-            var usage = CodeSearcher.TagUsageInIndex(index, plcNameFilter, b.Tag);
+            var forms = HmiTagSearchTermResolver.SearchForms(b.Tag, classicRows);
+            var usage = CodeSearcher.TagUsageInIndex(index, plcNameFilter, b.Tag,
+                forms.Terms, forms.Addresses);
             result.Traces.Add(new HmiTagTraceEntryInfo
             {
                 ScreenName = b.Screen,

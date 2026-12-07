@@ -1,5 +1,8 @@
 using System.ComponentModel;
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using SuperTia.Contracts;
 using SuperTia.McpServer.Analysis;
 using SuperTia.McpServer.Worker;
 
@@ -25,6 +28,7 @@ public static class PlcAnalysisExtractTool
         "a tag or draw the call tree.")]
     public static async Task<string> ExtractPlcBlocks(
         OpennessWorkerClient workerClient,
+        RequestContext<CallToolRequestParams>? context = null,
         [Description("PLC to read live from the open TIA Portal project (device or PLC-software name, e.g. 'PLC_1' or 'PLF-01A-PLC_2'). Omit to use blocksPath instead.")] string? plcName = null,
         [Description("Optional path to a TIA Portal project file (.ap16, .ap18, .ap21). If omitted, uses the project currently open in TIA Portal.")] string? projectPath = null,
         [Description("TIA Portal major version (16, 18, 21). Omit for auto-detect.")] int? tiaVersion = null,
@@ -58,7 +62,28 @@ public static class PlcAnalysisExtractTool
         }
 
         // --- Source 2: a PLC of the open project, read live through the worker -------------------
-        var (blocks, error) = await workerClient.ExtractPlcBlocksTypedAsync(plcName, projectPath, tiaVersion).ConfigureAwait(false);
+        Action<WorkerProgress>? onProgress = null;
+        var token = context?.Params?.ProgressToken;
+        if (token.HasValue)
+        {
+            onProgress = p =>
+            {
+                try
+                {
+                    context!.Server.NotifyProgressAsync(token.Value, new ProgressNotificationValue
+                    {
+                        Progress = p.Done,
+                        Total = p.Total,
+                        Message = p.Message,
+                    }).GetAwaiter().GetResult();
+                }
+                catch
+                {
+                    // a lost progress tick must never fail the operation
+                }
+            };
+        }
+        var (blocks, error) = await workerClient.ExtractPlcBlocksTypedAsync(plcName, projectPath, tiaVersion, onProgress).ConfigureAwait(false);
         if (error is not null)
         {
             return error;

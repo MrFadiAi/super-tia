@@ -126,4 +126,22 @@ public class AuditLoggerTests : IDisposable
 
         Assert.Null(ex);
     }
+
+    [Fact]
+    public void Append_Records_The_Actor_When_Given()
+    {
+        AuditLogger.Append("update_block_logic", "update", "PLF/Blocks/X", "applied", null, _dir, "ses_test123");
+
+        using var doc = JsonDocument.Parse(Assert.Single(ReadLines()));
+        Assert.Equal("ses_test123", doc.RootElement.GetProperty("actor").GetString());
+    }
+
+    [Fact]
+    public void Append_Defaults_The_Actor_To_Unknown()
+    {
+        AuditLogger.Append("update_block_logic", "update", "PLF/Blocks/X", "applied", null, _dir);
+
+        using var doc = JsonDocument.Parse(Assert.Single(ReadLines()));
+        Assert.Equal("(unknown)", doc.RootElement.GetProperty("actor").GetString());
+    }
 }

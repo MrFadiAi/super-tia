@@ -9,4 +9,10 @@ public class ProjectLifecycleResultInfo
     public string? ProjectPath { get; set; }
 
     public ProjectStatusInfo? Project { get; set; }
+
+    /// <summary>The archive file TIA actually wrote (the requested name plus the version
+    /// extension, e.g. name.zap18), when the operation produced one.</summary>
+    public string? ArchiveFile { get; set; }
+
+    public long? ArchiveFileBytes { get; set; }
 }

@@ -16,9 +16,9 @@ public partial class OpennessWorkerClient
 
     /// <summary>extract_plc_blocks: every block of one PLC with its readable source and its Openness XML.</summary>
     public async Task<(IReadOnlyList<LiveBlockInfo>? Blocks, string? Error)> ExtractPlcBlocksTypedAsync(
-        string? plcName, string? projectPath, int? tiaVersion)
+        string? plcName, string? projectPath, int? tiaVersion, Action<WorkerProgress>? onProgress = null)
     {
-        var payload = await ExtractPlcBlocksAsync(plcName, projectPath, tiaVersion).ConfigureAwait(false);
+        var payload = await ExtractPlcBlocksAsync(plcName, projectPath, tiaVersion, onProgress).ConfigureAwait(false);
         return LiveExtraction.ParseExtractedBlocks(payload);
     }
 

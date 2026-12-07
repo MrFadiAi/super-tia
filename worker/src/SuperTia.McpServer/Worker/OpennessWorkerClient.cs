@@ -201,7 +201,7 @@ public partial class OpennessWorkerClient
         }
     }
 
-    public async Task<string> BrowseHmiScreensAsync(string? deviceName, string? projectPath, string? mode = null, string? screenName = null, int? tiaVersion = null)
+    public async Task<string> BrowseHmiScreensAsync(string? deviceName, string? projectPath, string? mode = null, string? screenName = null, int? tiaVersion = null, Action<WorkerProgress>? onProgress = null)
     {
         try
         {
@@ -231,7 +231,7 @@ public partial class OpennessWorkerClient
         }
     }
 
-    public async Task<string> ExportHmiScreenAsync(string deviceName, string screenName, string? projectPath, int? tiaVersion = null)
+    public async Task<string> ExportHmiScreenAsync(string deviceName, string screenName, string? projectPath, int? tiaVersion = null, Action<WorkerProgress>? onProgress = null)
     {
         try
         {
@@ -247,8 +247,9 @@ public partial class OpennessWorkerClient
                     DeviceName = deviceName,
                     ScreenName = screenName,
                     ProjectPath = effectiveProjectPath,
-                    TiaVersion = tiaVersion
-                }, TimeSpan.FromMinutes(10)).ConfigureAwait(false);
+                    TiaVersion = tiaVersion,
+                    Progress = onProgress is not null,
+                }, TimeSpan.FromMinutes(10), onProgress).ConfigureAwait(false);
 
             return response.Success
                 ? response.Payload ?? ""
@@ -260,7 +261,7 @@ public partial class OpennessWorkerClient
         }
     }
 
-    public async Task<string> ImportHmiScreenAsync(string deviceName, string screenName, string? folderPath, string xmlContent, bool allowReplace, string? projectPath, int? tiaVersion = null)
+    public async Task<string> ImportHmiScreenAsync(string deviceName, string screenName, string? folderPath, string xmlContent, bool allowReplace, string? projectPath, int? tiaVersion = null, Action<WorkerProgress>? onProgress = null)
     {
         try
         {
@@ -279,8 +280,9 @@ public partial class OpennessWorkerClient
                     YamlContent = xmlContent,
                     AllowReplace = allowReplace,
                     ProjectPath = effectiveProjectPath,
-                    TiaVersion = tiaVersion
-                }, TimeSpan.FromMinutes(10)).ConfigureAwait(false);
+                    TiaVersion = tiaVersion,
+                    Progress = onProgress is not null,
+                }, TimeSpan.FromMinutes(10), onProgress).ConfigureAwait(false);
 
             return response.Success
                 ? response.Payload ?? "Import succeeded"
@@ -293,7 +295,7 @@ public partial class OpennessWorkerClient
     }
 
     /// <summary>Creates an EMPTY screen on a WinCC Unified panel (HmiScreenComposition.Create). Item population is a separate, not-yet-available capability.</summary>
-    public async Task<string> CreateHmiScreenAsync(string deviceName, string screenName, string? folderPath, string? projectPath, int? tiaVersion = null)
+    public async Task<string> CreateHmiScreenAsync(string deviceName, string screenName, string? folderPath, string? projectPath, int? tiaVersion = null, Action<WorkerProgress>? onProgress = null)
     {
         try
         {
@@ -310,12 +312,42 @@ public partial class OpennessWorkerClient
                     ScreenName = screenName,
                     FolderPath = folderPath,
                     ProjectPath = effectiveProjectPath,
-                    TiaVersion = tiaVersion
-                }, TimeSpan.FromMinutes(10)).ConfigureAwait(false);
+                    TiaVersion = tiaVersion,
+                    Progress = onProgress is not null,
+                }, TimeSpan.FromMinutes(10), onProgress).ConfigureAwait(false);
 
             return response.Success
                 ? response.Payload ?? "Screen created"
                 : $"Error: {response.Error ?? "Failed to create the HMI screen."}";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException or JsonException)
+        {
+            return $"Error: {ex.Message}";
+        }
+    }
+
+    public async Task<string> ListHmiClassicTagsAsync(string? deviceName, string? projectPath, int? tiaVersion = null, Action<WorkerProgress>? onProgress = null)
+    {
+        try
+        {
+            if (!_projectSessionBinding.TryResolve(projectPath, out var effectiveProjectPath, out var bindingError))
+            {
+                return $"Error: {bindingError}";
+            }
+
+            var response = await SendAsync(
+                new WorkerRequest
+                {
+                    Method = "list_hmi_classic_tags",
+                    DeviceName = deviceName,
+                    ProjectPath = effectiveProjectPath,
+                    TiaVersion = tiaVersion,
+                    Progress = onProgress is not null,
+                }, TimeSpan.FromMinutes(10), onProgress).ConfigureAwait(false);
+
+            return response.Success
+                ? response.Payload ?? "{}"
+                : $"Error: {response.Error ?? "Failed to read the classic HMI tag tables."}";
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException or JsonException)
         {
@@ -422,6 +454,58 @@ public partial class OpennessWorkerClient
 
     /// <summary>list_system_constants: the PLC's system-constants tables (names for hard-coded
     /// hardware identifiers like HW_LADDR values). Read-only.</summary>
+    public Task<string> ProtectionReportAsync(string? cpu, string? cpuIp, int? rack, int? slot, string? password, string? projectPath, int? tiaVersion = null)
+    {
+        if (tiaVersion is < 16 or > 99)
+        {
+            return Task.FromResult($"Error: Super Tia has no worker build for TIA Portal V{tiaVersion}. Supported versions are 16, 18 and 21.");
+        }
+
+        return SendBoundProjectRequestAsync(
+            "protection_report",
+            projectPath,
+            request =>
+            {
+                request.Cpu = cpu;
+                request.CpuIp = cpuIp;
+                request.Rack = rack;
+                request.Slot = slot;
+                request.Password = password;
+            },
+            "{}",
+            tiaVersion);
+    }
+
+    public Task<string> HmiUsersReadAsync(string? deviceName, string? projectPath, int? tiaVersion = null)
+    {
+        if (tiaVersion is < 16 or > 99)
+        {
+            return Task.FromResult($"Error: Super Tia has no worker build for TIA Portal V{tiaVersion}. Supported versions are 16, 18 and 21.");
+        }
+
+        return SendBoundProjectRequestAsync(
+            "hmi_users_read",
+            projectPath,
+            request => request.DeviceName = deviceName,
+            "{}",
+            tiaVersion);
+    }
+
+    public Task<string> ProjectUsersReadAsync(string? projectPath, int? tiaVersion = null)
+    {
+        if (tiaVersion is < 16 or > 99)
+        {
+            return Task.FromResult($"Error: Super Tia has no worker build for TIA Portal V{tiaVersion}. Supported versions are 16, 18 and 21.");
+        }
+
+        return SendBoundProjectRequestAsync(
+            "project_users_read",
+            projectPath,
+            _ => { },
+            "{}",
+            tiaVersion);
+    }
+
     public Task<string> ListSystemConstantsAsync(string? plcName, string? filter, int? top, string? projectPath, int? tiaVersion = null)
     {
         if (tiaVersion is < 16 or > 99)
@@ -576,7 +660,7 @@ public partial class OpennessWorkerClient
         }
     }
 
-    public async Task<string> ExtractPlcBlocksAsync(string? plcName, string? projectPath, int? tiaVersion = null)
+    public async Task<string> ExtractPlcBlocksAsync(string? plcName, string? projectPath, int? tiaVersion = null, Action<WorkerProgress>? onProgress = null)
     {
         try
         {
@@ -592,9 +676,10 @@ public partial class OpennessWorkerClient
                 {
                     Method = "extract_plc_blocks",
                     PlcName = plcName,
+                    Progress = onProgress is not null,
                     ProjectPath = effectiveProjectPath,
-                    TiaVersion = tiaVersion
-                }, TimeSpan.FromMinutes(10)).ConfigureAwait(false);
+                    TiaVersion = tiaVersion,
+                }, TimeSpan.FromMinutes(10), onProgress).ConfigureAwait(false);
 
             return response.Success
                 ? response.Payload ?? "[]"
@@ -1890,12 +1975,39 @@ public partial class OpennessWorkerClient
         return result;
     }
 
+    public async Task<string> RetrieveProjectAsync(string zapPath, string retrieveDirectory, int? tiaVersion = null)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Method = "retrieve_project",
+            Confirm = true,
+            RetrieveZapPath = zapPath,
+            RetrieveDirectory = retrieveDirectory,
+            TiaVersion = tiaVersion
+        }, TimeSpan.FromMinutes(10)).ConfigureAwait(false);
+        return response.Success
+            ? response.Payload ?? "{}"
+            : $"Error: {response.Error ?? "Failed to retrieve the archive."}";
+    }
+
+    public Task<string> ListGlobalLibraryAsync(string libraryPath, string? projectPath, int? tiaVersion = null) =>
+        SendBoundProjectRequestAsync(
+            "list_global_library",
+            projectPath,
+            request =>
+            {
+                request.LibraryPath = libraryPath;
+            },
+            "{}",
+            tiaVersion);
+
     public Task<string> ArchiveProjectAsync(
         string? projectPath,
         string archiveDirectory,
         string archiveName,
         string? mode,
         bool saveBeforeArchive,
+        bool allowClosedProject = false,
         int? tiaVersion = null)
     {
         if (!ArchiveModeNames.TryNormalize(mode, out var normalizedMode, out var modeError))
@@ -1908,6 +2020,7 @@ public partial class OpennessWorkerClient
             projectPath,
             request =>
             {
+                request.AllowClosedProject = allowClosedProject;
                 request.ArchiveDirectory = archiveDirectory;
                 request.ArchiveName = archiveName;
                 request.ArchiveMode = normalizedMode;
@@ -1945,6 +2058,55 @@ public partial class OpennessWorkerClient
         }
 
         return result;
+    }
+
+    /// <summary>read_plc_values: live absolute-address reads over S7comm (read-only, explicit CPU).</summary>
+    public Task<string> ReadPlcValuesAsync(string? cpu, string? ip, int? rack, int? slot, string? password,
+        System.Collections.Generic.List<SuperTia.Contracts.PlcValueItemInfo> items, string? projectPath, int? tiaVersion = null)
+    {
+        if (tiaVersion is < 16 or > 99)
+        {
+            return Task.FromResult($"Error: Super Tia has no worker build for TIA Portal V{tiaVersion}. Supported versions are 16, 18 and 21.");
+        }
+
+        return SendBoundProjectRequestAsync(
+            "read_plc_values",
+            projectPath,
+            request =>
+            {
+                request.Cpu = cpu;
+                request.CpuIp = ip;
+                request.Rack = rack;
+                request.Slot = slot;
+                request.Password = password;
+                request.Items = items;
+            },
+            "{}",
+            tiaVersion);
+    }
+
+    /// <summary>test_plc_connection: reachability, CPU status, order code and protection level.</summary>
+    public Task<string> TestPlcConnectionAsync(string? cpu, string? ip, int? rack, int? slot, string? password,
+        string? projectPath, int? tiaVersion = null)
+    {
+        if (tiaVersion is < 16 or > 99)
+        {
+            return Task.FromResult($"Error: Super Tia has no worker build for TIA Portal V{tiaVersion}. Supported versions are 16, 18 and 21.");
+        }
+
+        return SendBoundProjectRequestAsync(
+            "test_plc_connection",
+            projectPath,
+            request =>
+            {
+                request.Cpu = cpu;
+                request.CpuIp = ip;
+                request.Rack = rack;
+                request.Slot = slot;
+                request.Password = password;
+            },
+            "{}",
+            tiaVersion);
     }
 
     private async Task<string> SendBoundProjectRequestAsync(
@@ -2324,7 +2486,22 @@ public partial class OpennessWorkerClient
         return await readTask.ConfigureAwait(false);
     }
 
-    private async Task<WorkerResponse> SendAsync(WorkerRequest request, TimeSpan? timeout = null)
+    /// <summary>
+    /// The progress-enabled SendAsync: with <paramref name="onProgress"/>, interim
+    /// {"type":"progress",...} stdout lines are dispatched to it and the loop keeps waiting for the
+    /// one real response within the SAME overall deadline (each read is bounded by the remaining
+    /// budget — progress lines can never extend the call). Without it, byte-identical behavior.
+    /// </summary>
+    private async Task<WorkerResponse> SendAsync(WorkerRequest request, TimeSpan? timeout = null, Action<WorkerProgress>? onProgress = null)
+    {
+        if (onProgress is null)
+        {
+            return await SendAsyncCore(request, timeout).ConfigureAwait(false);
+        }
+        return await SendAsyncCore(request, timeout, onProgress).ConfigureAwait(false);
+    }
+
+    private async Task<WorkerResponse> SendAsyncCore(WorkerRequest request, TimeSpan? timeout = null, Action<WorkerProgress>? onProgress = null)
     {
         var tiaVersion = ResolveTiaVersion(request.TiaVersion);
         request.TiaVersion = tiaVersion == 0 ? null : tiaVersion;
@@ -2364,8 +2541,42 @@ public partial class OpennessWorkerClient
                 await worker.Process.StandardInput.WriteLineAsync(
                     JsonSerializer.Serialize(request, JsonOptions)).ConfigureAwait(false);
                 await worker.Process.StandardInput.FlushAsync().ConfigureAwait(false);
-                responseLine = await ReadLineWithTimeoutAsync(
-                    worker.Process.StandardOutput, effectiveTimeout).ConfigureAwait(false);
+                if (onProgress is null)
+                {
+                    responseLine = await ReadLineWithTimeoutAsync(
+                        worker.Process.StandardOutput, effectiveTimeout).ConfigureAwait(false);
+                }
+                else
+                {
+                    responseLine = null;
+                    var deadline = DateTime.UtcNow + effectiveTimeout;
+                    while (true)
+                    {
+                        var remaining = deadline - DateTime.UtcNow;
+                        if (remaining <= TimeSpan.Zero)
+                        {
+                            break; // budget spent -> the null-response path reports the timeout
+                        }
+                        var candidate = await ReadLineWithTimeoutAsync(
+                            worker.Process.StandardOutput, remaining).ConfigureAwait(false);
+                        if (candidate is null)
+                        {
+                            responseLine = null;
+                            break;
+                        }
+                        if (WorkerProgress.IsProgressLine(candidate))
+                        {
+                            var progress = JsonSerializer.Deserialize<WorkerProgress>(candidate, JsonOptions);
+                            if (progress is not null)
+                            {
+                                onProgress(progress);
+                            }
+                            continue; // keep waiting for the real response within the same budget
+                        }
+                        responseLine = candidate;
+                        break;
+                    }
+                }
             }
             catch (IOException)
             {

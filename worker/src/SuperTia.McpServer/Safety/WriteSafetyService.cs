@@ -135,7 +135,8 @@ public sealed class WriteSafetyService
         object target,
         object requestedInput,
         string currentState,
-        string result)
+        string result,
+        string? actor = null)
     {
         try
         {
@@ -151,6 +152,7 @@ public sealed class WriteSafetyService
                 new
                 {
                     timestampUtc = timestamp,
+                    actor = string.IsNullOrWhiteSpace(actor) ? "(unknown)" : actor,
                     toolName,
                     projectPath = NormalizeProjectPath(projectPath),
                     target,

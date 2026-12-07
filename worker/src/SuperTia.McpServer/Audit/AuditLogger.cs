@@ -53,7 +53,8 @@ public static class AuditLogger
         string target,
         string outcome,
         string? batchId = null,
-        string? directory = null)
+        string? directory = null,
+        string? actor = null)
     {
         try
         {
@@ -67,6 +68,7 @@ public static class AuditLogger
                     tool,
                     operation,
                     target,
+                    actor = string.IsNullOrWhiteSpace(actor) ? "(unknown)" : actor,
                     outcome,
                     batchId,
                 },

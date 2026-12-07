@@ -25,6 +25,8 @@
     <Compile Include="..\..\src\SuperTia.McpServer\Worker\OpennessWorkerClient.cs" Link="Host\OpennessWorkerClient.cs" />
     <Compile Include="..\..\src\SuperTia.McpServer\Tools\PortalWindowProbe.cs" Link="Host\PortalWindowProbe.cs" />
     <Compile Include="..\..\src\SuperTia.McpServer\Worker\ScanResultMapper.cs" Link="Host\ScanResultMapper.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Sharp7.cs" Link="Worker\Sharp7.cs" />
+    <Compile Include="..\..\src\SuperTia.Openness\Openness\S7ReadonlyClient.cs" Link="Worker\S7ReadonlyClient.cs" />
     <Compile Include="..\..\src\SuperTia.Openness\Openness\DownloadPromptPolicy.cs" Link="Worker\DownloadPromptPolicy.cs" />
     <Compile Include="..\..\src\SuperTia.Openness\Openness\DownloadRouteScoring.cs" Link="Worker\DownloadRouteScoring.cs" />
     <Compile Include="..\..\src\SuperTia.McpServer\Worker\ReadBatchCatalog.cs" Link="Worker\ReadBatchCatalog.cs" />

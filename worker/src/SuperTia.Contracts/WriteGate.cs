@@ -13,7 +13,7 @@ public static class WriteGate
     private static readonly HashSet<string> ExclusiveMethods = new(StringComparer.OrdinalIgnoreCase)
     {
         // The project
-        "open_project", "create_project", "save_project", "save_project_as", "archive_project", "close_project", "knowhow_unlock",
+        "open_project", "create_project", "save_project", "save_project_as", "archive_project", "retrieve_project", "close_project", "knowhow_unlock",
         // Blocks and types
         "update_block_logic", "duplicate_block", "delete_block", "create_block_group", "delete_block_group", "update_type_content", "compile_check",
         // Tags, tables and constants

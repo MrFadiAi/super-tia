@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using ModelContextProtocol.Server;
 using SuperTia.McpServer.Safety;
+using SuperTia.Contracts;
 using SuperTia.McpServer.Worker;
 
 namespace SuperTia.McpServer.Tools
@@ -307,7 +308,7 @@ namespace SuperTia.McpServer.Tools
         }
 
         [McpServerTool(Name = "preview_archive_project")]
-        [Description("Preview archiving the active TIA Portal project and return a short-lived safetyToken. Pass the token to archive_project after reviewing the preview.")]
+        [Description("Preview archiving the active TIA Portal project and return a short-lived safetyToken. Pass the token to archive_project after reviewing the preview. With allowClosedProject=true the project file must be closed everywhere (a scoped headless instance archives it).")]
         public static async Task<string> PreviewArchiveProject(
             OpennessWorkerClient workerClient,
             [Description("Directory where the archive should be written.")] string archiveDirectory,
@@ -315,22 +316,66 @@ namespace SuperTia.McpServer.Tools
             [Description("Archive mode: None, DiscardRestorableData, Compressed, or DiscardRestorableDataAndCompressed.")] string? mode = null,
             [Description("Save the project before archiving.")] bool saveBeforeArchive = true,
             [Description("Optional path to a TIA Portal project file (.ap16, .ap18, .ap19, .ap21). If omitted, uses the project currently open in TIA Portal.")] string? projectPath = null,
+            [Description("Archive a CLOSED project headless (the .apNN must not be open in any TIA Portal instance; saveBeforeArchive is ignored).")] bool allowClosedProject = false,
             [Description("TIA Portal major version (16, 18, 21). Omit for auto-detect.")] int? tiaVersion = null)
         {
             var currentState = await workerClient.GetProjectStatusAsync(projectPath, tiaVersion).ConfigureAwait(false);
             var target = new { projectPath, archiveDirectory, archiveName };
-            var requestedInput = new { projectPath, archiveDirectory, archiveName, mode, saveBeforeArchive };
+            var requestedInput = new { projectPath, archiveDirectory, archiveName, mode, saveBeforeArchive, allowClosedProject };
+
+            if (currentState.StartsWith("Error:", StringComparison.OrdinalIgnoreCase))
+            {
+                var notRunning = currentState.Contains("is not running", StringComparison.OrdinalIgnoreCase);
+                if (allowClosedProject && notRunning)
+                {
+                    // The closed-project path: no live state exists; the preview proceeds with an
+                    // honest note instead of a live status.
+                    return WriteSafetyTooling.CreatePreview(
+                        "archive_project",
+                        projectPath,
+                        target,
+                        $"Archive the CLOSED project '{projectPath ?? "(unspecified)"}' headless to '{archiveDirectory}\\{archiveName}'. saveBeforeArchive is ignored (the file on disk is the saved state).",
+                        requestedInput,
+                        "no live state (closed project)");
+                }
+                if (notRunning)
+                {
+                    return currentState + " For a CLOSED project set allowClosedProject=true (a headless instance archives it; the project must not be open in any TIA Portal instance).";
+                }
+                return $"Could not read current state before preview. {currentState}";
+            }
+
+            var note = ProjectLifecycleGuards.ModifiedProjectWarning(ReadIsModified(currentState), saveBeforeArchive);
+            var summary = $"Archive active project to '{archiveDirectory}\\{archiveName}'."
+                + (note is null ? string.Empty : " " + note);
             return WriteSafetyTooling.CreatePreview(
                 "archive_project",
                 projectPath,
                 target,
-                $"Archive active project to '{archiveDirectory}\\{archiveName}'.",
+                summary,
                 requestedInput,
                 currentState);
         }
 
+        /// <summary>Parses the status JSON for "IsModified":true (the previews only need this one flag).</summary>
+                private static bool? ReadIsModified(string statusJson)
+        {
+            // Plain substring checks: JSON booleans never carry whitespace before the colon in
+            // our serializer's output, so no regex (and no escaping traps) is needed.
+            var marker = "IsModified";
+            var k = statusJson.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            while (k >= 0)
+            {
+                var rest = statusJson.Substring(k + marker.Length).TrimStart();
+                if (rest.StartsWith(": true", StringComparison.OrdinalIgnoreCase)) return true;
+                if (rest.StartsWith(": false", StringComparison.OrdinalIgnoreCase)) return false;
+                k = statusJson.IndexOf(marker, k + marker.Length, StringComparison.OrdinalIgnoreCase);
+            }
+            return null;
+        }
+
         [McpServerTool(Name = "archive_project")]
-        [Description("Archive the active TIA Portal project. Requires confirm=true and a safetyToken from preview_archive_project.")]
+        [Description("Archive the active TIA Portal project. Requires confirm=true and a safetyToken from preview_archive_project. With allowClosedProject=true the .apNN must be closed everywhere and saveBeforeArchive is ignored.")]
         public static async Task<string> ArchiveProject(
             OpennessWorkerClient workerClient,
             [Description("Directory where the archive should be written.")] string archiveDirectory,
@@ -338,6 +383,7 @@ namespace SuperTia.McpServer.Tools
             [Description("Archive mode: None, DiscardRestorableData, Compressed, or DiscardRestorableDataAndCompressed.")] string? mode = null,
             [Description("Save the project before archiving.")] bool saveBeforeArchive = true,
             [Description("Optional path to a TIA Portal project file (.ap16, .ap18, .ap19, .ap21). If omitted, uses the project currently open in TIA Portal.")] string? projectPath = null,
+            [Description("Archive a CLOSED project headless (the .apNN must not be open in any TIA Portal instance).")] bool allowClosedProject = false,
             [Description("Set to true to confirm the write operation. Required safety flag; operation is rejected when false.")] bool confirm = false,
             [Description("Safety token returned by preview_archive_project for this exact write request.")] string? safetyToken = null,
             [Description("TIA Portal major version (16, 18, 21). Omit for auto-detect.")] int? tiaVersion = null)
@@ -368,6 +414,7 @@ namespace SuperTia.McpServer.Tools
                 archiveName,
                 mode,
                 saveBeforeArchive,
+                allowClosedProject,
                 tiaVersion).ConfigureAwait(false);
             var status = result.StartsWith("Error:", StringComparison.OrdinalIgnoreCase)
                 ? null
@@ -375,6 +422,82 @@ namespace SuperTia.McpServer.Tools
 
             WriteSafetyService.Shared.AppendAudit("archive_project", projectPath, target, requestedInput, safety.CurrentState, result);
             return WriteSafetyTooling.BuildApplyResult("archive_project", result, "get_project_status", status);
+        }
+
+        [McpServerTool(Name = "preview_retrieve_project")]
+        [Description("Preview retrieving a .zapNN TIA Portal archive into a folder and return a short-lived safetyToken. A scoped headless instance performs the retrieve and closes the project afterwards; the .zap must not be open anywhere and the destination folder must be fresh. Pass the token to retrieve_project.")]
+        public static async Task<string> PreviewRetrieveProject(
+            OpennessWorkerClient workerClient,
+            [Description("Path to the .zap16/.zap18/.zap21 archive file.")] string zapPath,
+            [Description("Destination folder for the retrieved project (fresh or creatable; TIA creates its own subfolder inside).")] string retrieveDirectory,
+            [Description("Optional path to a TIA Portal project file. If omitted, uses the project currently open in TIA Portal.")] string? projectPath = null,
+            [Description("TIA Portal major version (16, 18, 21). Omit for auto-detect.")] int? tiaVersion = null)
+        {
+            var zapError = ProjectLifecycleGuards.ValidateRetrieveZap(zapPath);
+            if (zapError is not null) return "Error: " + zapError;
+            var destError = ProjectLifecycleGuards.ValidateRetrieveDestination(retrieveDirectory);
+            if (destError is not null) return "Error: " + destError;
+
+            var target = new { zapPath, retrieveDirectory };
+            var requestedInput = new { zapPath, retrieveDirectory };
+            return WriteSafetyTooling.CreatePreview(
+                "retrieve_project",
+                projectPath,
+                target,
+                $"Retrieve archive '{zapPath}' into '{retrieveDirectory}' (headless; the retrieved project is closed afterwards).",
+                requestedInput,
+                "no live state (closed archive)");
+        }
+
+        [McpServerTool(Name = "retrieve_project")]
+        [Description("Retrieve a .zapNN TIA Portal archive into a folder with a scoped headless instance (the retrieved project is closed afterwards). Requires confirm=true and a safetyToken from preview_retrieve_project.")]
+        public static async Task<string> RetrieveProject(
+            OpennessWorkerClient workerClient,
+            [Description("Path to the .zap16/.zap18/.zap21 archive file.")] string zapPath,
+            [Description("Destination folder for the retrieved project.")] string retrieveDirectory,
+            [Description("Set to true to confirm the write operation. Required safety flag; operation is rejected when false.")] bool confirm = false,
+            [Description("Safety token returned by preview_retrieve_project for this exact write request.")] string? safetyToken = null,
+            [Description("TIA Portal major version (16, 18, 21). Omit for auto-detect.")] int? tiaVersion = null)
+        {
+            if (!confirm)
+            {
+                return "Operation not confirmed. Set confirm=true to proceed with retrieving an archive.";
+            }
+            var zapError = ProjectLifecycleGuards.ValidateRetrieveZap(zapPath);
+            if (zapError is not null) return "Error: " + zapError;
+            var destError = ProjectLifecycleGuards.ValidateRetrieveDestination(retrieveDirectory);
+            if (destError is not null) return "Error: " + destError;
+
+            var target = new { zapPath, retrieveDirectory };
+            var requestedInput = new { zapPath, retrieveDirectory };
+            var safety = await WriteSafetyTooling.ValidateForApplyAsync(
+                safetyToken,
+                "preview_retrieve_project",
+                "retrieve_project",
+                null,
+                target,
+                requestedInput,
+                () => Task.FromResult("no live state (closed archive)")).ConfigureAwait(false);
+            if (!safety.IsValid)
+            {
+                return safety.Error!;
+            }
+
+            var result = await workerClient.RetrieveProjectAsync(zapPath, retrieveDirectory, tiaVersion).ConfigureAwait(false);
+            WriteSafetyService.Shared.AppendAudit("retrieve_project", null, target, requestedInput, safety.CurrentState, result);
+            return WriteSafetyTooling.BuildApplyResult("retrieve_project", result, null, null);
+        }
+
+        [McpServerTool(Name = "list_global_library")]
+        [Description("List the type entries of a global library (.alNN), read-only: name, comment, author, guid, versions per type and the master-copy folders. Opens read-only; V16 libraries open with upgrade on newer workers.")]
+        public static async Task<string> ListGlobalLibrary(
+            OpennessWorkerClient workerClient,
+            [Description("Path to the .alNN global library file.")] string libraryPath,
+            [Description("Optional open project path: the library then opens in that attached session; otherwise a scoped headless instance is used.")] string? projectPath = null,
+            [Description("TIA Portal major version (16, 18, 21). Omit for auto-detect.")] int? tiaVersion = null)
+        {
+            var result = await workerClient.ListGlobalLibraryAsync(libraryPath, projectPath, tiaVersion).ConfigureAwait(false);
+            return result;
         }
 
         [McpServerTool(Name = "preview_close_project")]

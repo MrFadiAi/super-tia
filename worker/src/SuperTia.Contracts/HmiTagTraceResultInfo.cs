@@ -45,4 +45,7 @@ public class HmiTagTraceResultInfo
     /// could not read (know-how protected / UDT-inconsistent / unreadable) — discloses
     /// exactly what this result did NOT cover, instead of a bare count.</summary>
     public List<string> SkippedBlocks { get; set; } = new();
+
+    /// <summary>Honest caveats for thin answers (e.g. a panel whose bindings are only in compiled data).</summary>
+    public List<string> Notes { get; set; } = new();
 }
