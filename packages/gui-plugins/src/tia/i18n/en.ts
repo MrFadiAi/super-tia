@@ -59,7 +59,7 @@ export default {
   "picker.hmis": "HMI panels",
   "picker.noDevices": "No devices were read for this project.",
   "picker.bind": "Bind this session",
-  "picker.bindsChat": `This binds chat "{title}".`,
+  "picker.bindsChat": `This binds chat "{{title}}".`,
   "picker.start": "Start a new chat",
   "picker.trust.badge": "Not approved",
   "picker.trust": "{{name}} does not trust Super Tia yet, so nothing was read from it. Approve Super Tia once, or let TIA Portal ask and click Yes to all there.",
