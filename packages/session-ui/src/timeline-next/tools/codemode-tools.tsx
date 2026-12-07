@@ -6,7 +6,7 @@ import { Predicate } from "effect"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { BasicTool } from "../../components/basic-tool"
 import { ConsoleCopy, toolInput, type ToolProps } from "../../tools/tool-renderer"
-import { repeatCountOf, splitToolNamespace } from "../codemode"
+import { progressTickOf, repeatCountOf, splitToolNamespace } from "../codemode"
 
 /** Compact ×N count badge for consecutive identical calls collapsed from a Code Mode loop. */
 export function RepeatBadge(props: { count?: number }) {
@@ -166,6 +166,13 @@ export function McpTool(props: ToolProps) {
 
   const rawJson = createMemo(() => JSON.stringify(props.input ?? {}, null, 2))
 
+  /** The live tick from session.tool.progress, present only while the call is running. */
+  function progress() {
+    if (!pending()) return undefined
+
+    return progressTickOf(props.metadata)
+  }
+
   return (
     <BasicTool
       {...props}
@@ -206,6 +213,17 @@ export function McpTool(props: ToolProps) {
               </span>
             </Show>
             <RepeatBadge count={repeat()} />
+            <Show when={progress()}>
+              {(tick) => (
+                <span data-slot="codemode-tool-progress" aria-hidden="true">
+                  {tick().message !== undefined
+                    ? tick().message
+                    : tick().total !== undefined
+                      ? `${tick().value} / ${tick().total}`
+                      : String(tick().value)}
+                </span>
+              )}
+            </Show>
           </div>
         </div>
       )}

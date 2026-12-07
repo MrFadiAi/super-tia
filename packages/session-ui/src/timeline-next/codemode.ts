@@ -52,6 +52,32 @@ export function splitToolNamespace(name: string): { namespace: string; method: s
   return { namespace: name.slice(0, dot), method: name.slice(dot + 1) }
 }
 
+export interface ProgressTick {
+  value: number
+  total?: number
+  message?: string
+}
+
+/** Reads a live MCP progress tick from tool metadata; ticks only arrive while a call runs. */
+export function progressTickOf(
+  // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- see SAFETY on ToolProps
+  metadata: Record<string, unknown> | undefined,
+): ProgressTick | undefined {
+  const value = metadata?.progress
+
+  if (!Predicate.isNumber(value)) return undefined
+
+  const total = metadata?.total
+  const message = metadata?.message
+  const tick: ProgressTick = { value }
+
+  if (Predicate.isNumber(total)) tick.total = total
+
+  if (Predicate.isString(message)) tick.message = message
+
+  return tick
+}
+
 /** Reads the repeat count from a flattened tool's metadata, if > 1. */
 export function repeatCountOf(metadata: RepeatMetadata | undefined): number | undefined {
   const value = metadata?.repeatCount

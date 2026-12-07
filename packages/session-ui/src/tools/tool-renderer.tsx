@@ -175,6 +175,10 @@ export const toolMetadata = Schema.decodeUnknownSync(
     interrupted: optional(Schema.Boolean),
     truncated: optional(Schema.Boolean),
     notice: optional(Schema.String),
+    /** Live MCP progress ticks (session.tool.progress folds into metadata verbatim). */
+    progress: optional(Schema.Finite),
+    total: optional(Schema.Finite),
+    message: optional(Schema.String),
     count: optional(Schema.Finite),
     matches: optional(Schema.Finite),
     files: optional(Schema.Array(Schema.Unknown)),
