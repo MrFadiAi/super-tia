@@ -28,14 +28,17 @@ only for users who explicitly want an external source file (.scl/.stl).
    SIMATIC SD/YAML on V21+), then: `preview_update_block_logic` with a deterministic path
    (`PLC/Blocks/Name`) → show the preview → apply with the token → `tia-portal_compile_check`
    → report the ACTUAL assigned number (TIA may renumber; the result discloses it).
+   Every identifier and comment you write in the XML is UPPERCASE (project convention —
+   the preview warns about lowercase ones).
 2. **STRUCTURED RECIPE (only when the user wants to enter it by hand in TIA Portal).**
    Present numbered steps, never a raw dump: first block type, name and number; then the
-   VAR sections one item per line (`INPUT: 1 - Setpoint : Int — gewenste uitsturing`);
+   VAR sections one item per line (`INPUT: 1 - SETPOINT : Int — gewenste uitsturing`);
    then the networks step by step with the logic in plain words plus the essential
-   instructions per network.
+   instructions per network. Present every name and variable UPPERCASE so the user types
+   them that way.
 3. **RAW SOURCE (only on explicit request).** The full SCL/STL text belongs in the answer
    only when the user asks for an external source file workflow (.scl/.stl import) — say so
-   and deliver it as one copy-ready block.
+   and deliver it as one copy-ready block, identifiers and comments UPPERCASE.
 
 ## Rules
 
@@ -43,4 +46,6 @@ only for users who explicitly want an external source file (.scl/.stl).
   correct it.
 - After direct creation, always compile and report compiler errors verbatim if any.
 - Never dump raw source as a substitute for the structured recipe.
+- UPPERCASE everywhere: comments, tag names, block names and variables. The preview
+  warns when a submitted block breaks the convention.
 - Clean up any scratch block you created for a dry run (delete it after showing the result).

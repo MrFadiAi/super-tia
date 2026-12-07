@@ -96,8 +96,9 @@ describe("rules around the prompt", () => {
 describe("tiaGuidance", () => {
   test("holds the grounding, tool, write-safety and roll-out sections, and no template left overs", () => {
     const text = tiaGuidance(undefined)
-    for (const tag of ["<Grounding_No_Fabrication>", "<TIA_Portal_Tools>", "<TIA_Portal_Write_Safety>", "<TIA_Portal_Roll_Out>"])
+    for (const tag of ["<Grounding_No_Fabrication>", "<TIA_Portal_Tools>", "<TIA_Portal_Write_Safety>", "<TIA_Portal_Roll_Out>", "<Naming_Convention>"])
       expect(text).toContain(tag)
+    expect(text).toContain("UPPERCASE")
     expect(text).not.toContain("<tia_context>")
     expect(text).not.toContain("{{")
     expect(text).not.toContain("${")

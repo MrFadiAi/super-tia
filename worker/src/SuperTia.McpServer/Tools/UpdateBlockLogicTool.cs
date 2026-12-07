@@ -49,6 +49,7 @@ namespace SuperTia.McpServer.Tools
                 ? WriteSafetyTooling.CreateLineDiff(currentState, yamlContent)
                 : await BuildUpdateDiffAsync(workerClient, blockPath, projectPath, tiaVersion, currentState, yamlContent).ConfigureAwait(false);
 
+            var conventionWarnings = NamingConvention.Scan(yamlContent);
             return WriteSafetyTooling.CreatePreview(
                 "update_block_logic",
                 projectPath,
@@ -58,7 +59,8 @@ namespace SuperTia.McpServer.Tools
                     : $"Update PLC block '{blockPath}'.",
                 requestedInput,
                 currentState,
-                diff);
+                diff,
+                conventionWarnings);
         }
 
         /// <summary>
@@ -146,6 +148,14 @@ namespace SuperTia.McpServer.Tools
             var compileResult = result.StartsWith("Error:", StringComparison.OrdinalIgnoreCase)
                 ? null
                 : await workerClient.CompileCheckAsync(blockPath, null, projectPath, tiaVersion).ConfigureAwait(false);
+
+            // Warn-only naming-convention notice on the same submitted content; never blocks.
+            var conventionWarnings = NamingConvention.Scan(yamlContent);
+            if (conventionWarnings.Count > 0 && !result.StartsWith("Error:", StringComparison.OrdinalIgnoreCase))
+            {
+                var warningLine = "⚠ Naming convention: " + conventionWarnings[0];
+                result = warningLine + "\n" + result;
+            }
 
             WriteSafetyService.Shared.AppendAudit(
                 "update_block_logic",

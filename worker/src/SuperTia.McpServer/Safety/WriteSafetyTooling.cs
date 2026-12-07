@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
 using SuperTia.Merge.Diff;
@@ -54,7 +55,8 @@ public static class WriteSafetyTooling
         string summary,
         object requestedInput,
         string currentState,
-        string? diff = null)
+        string? diff = null,
+        IReadOnlyList<string>? warnings = null)
     {
         if (currentState.StartsWith("Error:", StringComparison.OrdinalIgnoreCase))
         {
@@ -68,7 +70,8 @@ public static class WriteSafetyTooling
             summary,
             requestedInput,
             currentState,
-            diff);
+            diff,
+            warnings);
     }
 
     public static string BuildApplyResult(

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -42,7 +43,8 @@ public sealed class WriteSafetyService
         string summary,
         object requestedInput,
         string currentState,
-        string? diff = null)
+        string? diff = null,
+        IReadOnlyList<string>? warnings = null)
     {
         var token = CreateToken();
         var targetJson = ToStableJson(target);
@@ -59,6 +61,7 @@ public sealed class WriteSafetyService
             CurrentStateHash: currentStateHash,
             ExpiresAtUtc: expiresAtUtc);
 
+        var hasWarnings = warnings is { Count: > 0 };
         return JsonSerializer.Serialize(
             new
             {
@@ -71,7 +74,10 @@ public sealed class WriteSafetyService
                 currentStateHash,
                 requestedInputHash,
                 expiresAtUtc,
-                diff
+                diff,
+                // Additive convention warnings (e.g. the UPPERCASE naming rule); present only
+                // when non-empty so existing consumers see no shape change.
+                warnings = hasWarnings ? warnings : null
             },
             JsonOptions);
     }
