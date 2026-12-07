@@ -36,7 +36,7 @@ const call = (s: Stubs, tool: string, input: Record<string, unknown>) =>
   Effect.map(
     // The stubs type the tool's effect loosely; a tool needs nothing beyond the server.
     // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
-    s.tools.find((item) => item.name === tool)!.execute(input, { sessionID: "ses_setup" }) as Effect.Effect<unknown, never, never>,
+    s.tools.find((item) => item.name === tool)!.execute!(input, { sessionID: "ses_setup" }) as Effect.Effect<unknown, never, never>,
     (result) => (result as { content: string }).content,
   )
 

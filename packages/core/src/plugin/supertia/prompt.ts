@@ -92,13 +92,17 @@ export const register = Effect.fn("SuperTia.prompt")(function* (
 
   yield* ctx.tool.hook("execute.before", (event) =>
     Effect.gen(function* () {
-      if (event.codemode || !event.tool.startsWith(`${TIA_SERVER}_`)) return
+      // Code Mode scripts get the same binding injection as chat calls: a scripted read names no
+      // version/path and must land on the session's project, exactly like a chat tool call.
+      if (!event.tool.startsWith(`${TIA_SERVER}_`)) return
       const bound = yield* binding(event.sessionID)
       const version = bound?.tiaVersion ?? settings.defaultVersion()
       const input = withVersion(event.input, version)
       const next = withOwnProjectPath(input, event.tool, bound)
-      if (next === event.input) return
-      event.input = next
+      // The audit actor is the session id, injected here so the model cannot spoof it
+      // (a hand-crafted MCP client still can - a documented trust level, not a guarantee).
+      const actorInput: Record<string, unknown> = { ...(next as Record<string, unknown>), actor: event.sessionID }
+      event.input = actorInput as typeof event.input
     }).pipe(Effect.catch(() => Effect.void)),
   )
 })

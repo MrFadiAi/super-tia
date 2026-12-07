@@ -1,7 +1,7 @@
 export * as SuperTiaMcpPlugin from "./mcp.js"
 
 import type { Context } from "@opencode/plugin/effect/plugin"
-import { TIA_SERVER } from "@opencode/supertia/prompt"
+import { TIA_SERVER, codemodeCallable } from "@opencode/supertia/prompt"
 import type { WorkerLocation } from "@opencode/supertia/worker"
 import { locateWorker, workerMcpConfig } from "@opencode/supertia/worker"
 import { stableServer } from "@opencode/supertia/worker-stable"
@@ -45,9 +45,21 @@ export const register = Effect.fn("SuperTia.mcp")(function* (ctx: Context) {
   for (const note of notes) yield* Effect.logInfo(note.message, note.data)
   yield* ctx.mcp.transform((editor) => {
     if (editor.get(TIA_SERVER)) return
-    // Direct tools: the worker's tools are called one by one, often with a token from the call before,
-    // and a download or a reading takes minutes; Code Mode would only get in the way.
-    editor.set(TIA_SERVER, { ...workerMcpConfig(server), codemode: false })
+    // Reads, previews and status tools are Code Mode script-callable (automations run them);
+    // the per-tool flip below keeps every write tool direct-only.
+    editor.set(TIA_SERVER, { ...workerMcpConfig(server), codemode: true })
+  })
+  // One per-tool flip on every registry build: tia-portal_ tools get codemode from the same
+  // lists the permission rules use, so the flag can never drift from them.
+  yield* ctx.tool.transform((editor) => {
+    for (const tool of editor.list()) {
+      if (!tool.id.startsWith(`${TIA_SERVER}_`)) continue
+      const callable = codemodeCallable(tool.id.slice(TIA_SERVER.length + 1))
+      if (tool.options?.codemode === callable) continue
+      editor.update(tool.id, (t) => {
+        t.options = { ...t.options, codemode: callable }
+      })
+    }
   })
   return { ...result, server }
 })

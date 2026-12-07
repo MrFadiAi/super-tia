@@ -62,6 +62,26 @@ export const MERGE_WRITE_TOOLS = [
   "merge_hmi_undo",
 ] as const
 
+/** The TIA tools (bare names, no tia-portal_ prefix) Code Mode scripts must NOT call: everything
+ * that writes to the project or a PLC (their preview -> token -> apply chain plus the trusted-root
+ * policy stays the human-gated path), and the job stopper. Derived from the same lists the
+ * permission rules use, so the Code Mode flag can never drift from them. */
+export const TIA_CODEMODE_EXCLUDED: ReadonlySet<string> = new Set([
+  ...TIA_WRITE_TOOLS,
+  ...MERGE_WRITE_TOOLS,
+  "merge_job_stop",
+])
+
+/** Whether a bare TIA tool name (no tia-portal_ prefix) may be called from a Code Mode script:
+ * true for every TIA read, preview and status tool; false for the excluded write set above. */
+export const codemodeCallable = (toolName: string): boolean => !TIA_CODEMODE_EXCLUDED.has(toolName)
+
+const credentialWarning = `<Credential_Safety>
+  - If any read surfaces plaintext credentials (passwords or logins stored in a
+    project file), name the file, never repeat the secrets, and recommend moving
+    them into TIA user management.
+</Credential_Safety>`
+
 const grounding = `<Grounding_No_Fabrication>
   - You are reading LIVE industrial control code; a wrong claim can send an
     engineer into a running machine. Every code/behavior claim must come from
@@ -276,7 +296,7 @@ const ownTools = `<Super_Tia_Tools>
 
 /** Everything Super Tia adds after OpenCode's own prompt. */
 export function tiaGuidance(binding: TiaBinding | undefined) {
-  return merge([binding ? buildTiaContext(binding) : undefined, ownTools, tiaTools, writeSafety, rollOut, grounding], "\n\n")
+  return merge([binding ? buildTiaContext(binding) : undefined, ownTools, tiaTools, writeSafety, rollOut, grounding, credentialWarning], "\n\n")
 }
 
 /** The texts of the guide agent (read-only TIA Portal instructor), for while it is selected and after. */

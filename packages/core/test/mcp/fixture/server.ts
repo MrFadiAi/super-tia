@@ -76,6 +76,7 @@ export function make(spec: Spec, state: State, changed: () => void) {
         { name: "roots", inputSchema: object },
         { name: "change", inputSchema: object },
         { name: "result", inputSchema: object },
+        { name: "progress", inputSchema: object },
         {
           name: "typed",
           inputSchema: object,
@@ -89,6 +90,30 @@ export function make(spec: Spec, state: State, changed: () => void) {
     const args = request.params.arguments ?? {}
     const responses = ctx.mcpReq.inputResponses
     switch (request.params.name) {
+      case "progress": {
+        const token = (request.params._meta as Record<string, unknown> | undefined)?.progressToken
+        const ticks = (args.ticks ?? []) as Array<{ progress: number; total?: number; message?: string; delayMs?: number }>
+        if (token === undefined)
+          return Promise.resolve({
+            content: [{ type: "text" as const, text: "no progress token" }],
+          })
+        const run = async () => {
+          for (const tick of ticks) {
+            if (typeof tick.delayMs === "number") await new Promise((resolve) => setTimeout(resolve, tick.delayMs))
+            await server.server.notification({
+              method: "notifications/progress",
+              params: {
+                progressToken: token,
+                progress: tick.progress,
+                ...(tick.total !== undefined ? { total: tick.total } : {}),
+                ...(tick.message !== undefined ? { message: tick.message } : {}),
+              },
+            })
+          }
+          return { content: [{ type: "text" as const, text: `sent ${ticks.length}` }] }
+        }
+        return run()
+      }
       case "echo":
         return Promise.resolve({
           content: typeof args.text === "string" ? [{ type: "text" as const, text: args.text }] : [],

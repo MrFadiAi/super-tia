@@ -60,6 +60,7 @@ export const layer = Layer.effect(
                 output: (tool.outputSchema ?? {}) as JsonSchema.JsonSchema,
                 execute: (input, context) =>
                   Effect.gen(function* () {
+                    let lastProgressAt = 0
                     yield* permission.assert({
                       action: name(tool.server, tool.name),
                       resources: ["*"],
@@ -73,6 +74,20 @@ export const layer = Layer.effect(
                         name: tool.name,
                         args: (input ?? {}) as Record<string, unknown>,
                         sessionID: context.sessionID,
+                        // The server's progress ticks become live tool progress. Throttled so a chatty
+                        // server cannot flood the event stream: at most one tick per 500 ms.
+                        onProgress: (update) => {
+                          const now = Date.now()
+                          if (now - lastProgressAt < 500) return
+                          lastProgressAt = now
+                          void Effect.runPromise(
+                            context.progress({
+                              ...(update.total !== undefined ? { total: update.total } : {}),
+                              ...(update.message !== undefined ? { message: update.message } : {}),
+                              progress: update.progress,
+                            }),
+                          ).catch(() => {})
+                        },
                       })
                       .pipe(
                         Effect.catchTags({

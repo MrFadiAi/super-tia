@@ -30,14 +30,17 @@ type ToolBeforeHook = (event: ToolHooks["execute.before"]) => Effect.Effect<void
 const workspace = { directory: AbsolutePath.make("/workspace") }
 
 /** The stubs the Super Tia plugin registers things in. */
-export function stubs(input: { configured?: ServerConfig; stored?: Record<string, unknown> } = {}, folders: Area = area("project")) {
+export function stubs(input: { configured?: ServerConfig; stored?: Record<string, unknown>; seedTools?: { id: string; name: string; options?: Record<string, unknown> }[] } = {}, folders: Area = area("project")) {
   const agents = new Map<string, Types.DeepMutable<Agent.Info>>()
   for (const id of ["build", "plan"]) {
     const info = Agent.Info.default(Agent.ID.make(id))
     agents.set(id, { ...info, permissions: [...info.permissions] })
   }
   const skills: Skill.Info[] = []
-  const tools: { name: string; execute: (input: unknown, context: { sessionID: string }) => Effect.Effect<unknown> }[] = []
+  const tools: { id?: string; name: string; options?: Record<string, unknown>; execute: (input: unknown, context: { sessionID: string }) => Effect.Effect<unknown> }[] = [
+    // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
+    ...(input.seedTools ?? []) as never,
+  ]
   const servers = new Map<string, Types.DeepMutable<ServerConfig>>()
   if (input.configured) servers.set(TIA_SERVER, structuredClone(input.configured) as Types.DeepMutable<ServerConfig>)
   const storage = new Map<string, unknown>(Object.entries(input.stored ?? {}))
@@ -97,9 +100,13 @@ export function stubs(input: { configured?: ServerConfig; stored?: Record<string
           namespace: () => {},
           add: (tool) => {
             // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
-            tools.push(tool as unknown as (typeof tools)[number])
+            tools.push({ ...tool, id: tool.name } as unknown as (typeof tools)[number])
           },
-          update: () => {},
+          update: (id, fn) => {
+            // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
+            const entry = tools.find((t) => (t as { id?: string }).id === id)
+            if (entry) fn(entry as never)
+          },
           remove: () => {},
         })
         return Effect.succeed({ dispose: Effect.void })

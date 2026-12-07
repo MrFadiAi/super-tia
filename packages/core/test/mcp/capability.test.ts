@@ -185,6 +185,7 @@ const tools = (a: Place, b: Place) =>
       "change",
       "confirm",
       "echo",
+    "progress",
       "result",
       "roots",
       "typed",

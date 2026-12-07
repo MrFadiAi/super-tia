@@ -46,7 +46,7 @@ describe("Super Tia plugin", () => {
       if (server?.type !== "local") throw new Error("local server expected")
       expect(server.command).toEqual([yield* Effect.promise(() => fakeWorker)])
       expect(server.protocol).toBe("legacy")
-      expect(server.codemode).toBe(false)
+      expect(server.codemode).toBe(true)
       expect(server.timeout?.execution).toBe(1_800_000)
 
       const configured = yield* run({ configured: { type: "local", command: ["my-own-worker.exe"], disabled: true } })
@@ -164,7 +164,7 @@ describe("Super Tia plugin", () => {
       const unbind = s.tools.find((tool) => tool.name === "tia_unbind")!
       const status = s.tools.find((tool) => tool.name === "tia_status")!
       const context = { sessionID: "ses_1" }
-      const bound = (yield* bind.execute(
+      const bound = (yield* bind.execute!(
         { projectName: " Plant ", tiaVersion: 18, plcDevices: ["PLC_1", "PLC_2"], plcNameMap: { PLC_1: "PLC_1_dev" } },
         context,
       ).pipe(Effect.provide(s.mcp))) as { content: string }
@@ -176,10 +176,10 @@ describe("Super Tia plugin", () => {
         plcDevices: ["PLC_1", "PLC_2"],
         plcNameMap: { PLC_1: "PLC_1_dev" },
       })
-      const shown = (yield* status.execute({}, context)) as { content: string }
+      const shown = (yield* status.execute!({}, context)) as { content: string }
       expect(shown.content).toContain("This session is bound to TIA Portal V18 project \"Plant\"")
       expect(shown.content).toContain(`TIA Portal tools (MCP server ${TIA_SERVER}): connected`)
-      const removed = (yield* unbind.execute({}, context)) as { content: string }
+      const removed = (yield* unbind.execute!({}, context)) as { content: string }
       expect(removed.content).toContain("is removed")
       expect(s.storage.has(SuperTiaSettings.KEYS.binding("ses_1"))).toBe(false)
     }))
@@ -190,7 +190,7 @@ describe("Super Tia plugin", () => {
       const bind = s.tools.find((tool) => tool.name === "tia_bind")!
       const context = { sessionID: "ses_probe" }
       s.answer((name) => (name === "get_project_status" ? '{"isOpen": false, "version": 18}' : "{}"))
-      const notOpen = (yield* bind.execute(
+      const notOpen = (yield* bind.execute!(
         { projectName: "Other", projectPath: "D:/y.ap18", tiaVersion: 18 },
         { sessionID: "ses_probe2" },
       ).pipe(Effect.provide(s.mcp))) as { content: string }
@@ -204,26 +204,65 @@ describe("Super Tia plugin", () => {
             ? '{"projects":[{"name":"Plant","version":16,"path":"D:/x.ap16"}]}'
             : "{}",
       )
-      const withPath = (yield* bind.execute(
+      const withPath = (yield* bind.execute!(
         { projectName: "Plant", projectPath: "D:/x.ap18", tiaVersion: 18 },
         context,
       ).pipe(Effect.provide(s.mcp))) as { content: string }
       expect(withPath.content).toContain("✓ Live check: the project is open in TIA Portal.")
       expect(s.workerCalls.some((c) => c.name === "get_project_status" && c.args?.projectPath === "D:/x.ap18")).toBe(true)
 
-      const scanOnly = (yield* bind.execute(
+      const scanOnly = (yield* bind.execute!(
         { projectName: "Plant", tiaVersion: 16 },
         { sessionID: "ses_probe3" },
       ).pipe(Effect.provide(s.mcp))) as { content: string }
       expect(scanOnly.content).toContain("appears among the open projects")
 
-            const absent = (yield* bind.execute(
+            const absent = (yield* bind.execute!(
         { projectName: "Ghost", tiaVersion: 16 },
         { sessionID: "ses_probe4" },
       ).pipe(Effect.provide(s.mcp))) as { content: string }
       expect(absent.content).toContain("probably not open")
     }))
 })
+
+  it.live("flips Code Mode per tool: TIA reads script-callable, writes direct-only", () =>
+    run({
+      seedTools: [
+        { id: "tia-portal_list_plcs", name: "tia-portal_list_plcs", options: { codemode: false } },
+        { id: "tia-portal_worker_status", name: "tia-portal_worker_status", options: { codemode: false } },
+        { id: "tia-portal_update_block_logic", name: "tia-portal_update_block_logic", options: { codemode: false } },
+        { id: "tia-portal_merge_sync", name: "tia-portal_merge_sync", options: { codemode: false } },
+        { id: "read", name: "read", options: { codemode: false } },
+      ],
+    }).pipe(
+      Effect.map((s) => s.tools),
+      Effect.map((tools) => {
+        const flag = (id: string) => tools.find((t) => t.id === id)?.options?.codemode
+        expect(flag("tia-portal_list_plcs")).toBe(true)
+        expect(flag("tia-portal_worker_status")).toBe(true)
+        expect(flag("tia-portal_update_block_logic")).toBe(false)
+        expect(flag("tia-portal_merge_sync")).toBe(false)
+        // non-TIA tools are untouched
+        expect(flag("read")).toBe(false)
+      }),
+    ))
+
+  it.live("injects the session binding into Code Mode TIA tool calls too", () =>
+    run({
+      stored: {
+        [SuperTiaSettings.KEYS.binding("ses_cm")]: { project: "Plant", tiaVersion: 16, projectPath: "D:/Test/Plant.ap16" },
+      },
+    }).pipe(
+      Effect.map((s) => s.before()),
+      Effect.flatMap((hook) =>
+        Effect.gen(function* () {
+          if (!hook) return yield* Effect.die("no execute.before hook")
+          const call = { tool: tia("list_plcs"), input: {}, codemode: true, sessionID: "ses_cm" } as unknown as Parameters<ToolBeforeHook>[0]
+          yield* hook(call)
+          expect(call.input).toEqual({ tiaVersion: 16, projectPath: "D:/Test/Plant.ap16" })
+        }),
+      ),
+    ))
 
 describe("Super Tia's pure pieces", () => {
   it.live("reads the rules of both files, skips what is missing, and reads a file again only when it changed", () =>

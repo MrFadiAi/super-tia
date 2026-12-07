@@ -156,6 +156,24 @@ const configureAgent = Layer.effectDiscard(
             ),
       })
       if (threadGone) editor.remove("slack_read_thread")
+      // TIA-flavored fixtures: one Code Mode-eligible read (script path tools["tia-portal"].check)
+      // and one gated write (script-invisible), mirroring the supertia tool flip.
+      editor.add({
+        name: "tia_check",
+        description: "A read-only TIA probe",
+        input: Schema.Struct({}),
+        output: Schema.Struct({ ok: Schema.Boolean }),
+        options: { namespace: "tia-portal", codemode: true },
+        execute: () => Effect.succeed({ output: { ok: true } }),
+      })
+      editor.add({
+        name: "tia_write_probe",
+        description: "A gated TIA write",
+        input: Schema.Struct({}),
+        output: Schema.Struct({ ok: Schema.Boolean }),
+        options: { namespace: "tia-portal", codemode: false },
+        execute: () => Effect.succeed({ output: { ok: true } }),
+      })
       editor.add({
         name: "automation",
         description: "The automation making the call, if any",
@@ -2086,6 +2104,29 @@ describe("Automation", () => {
               .pipe(Effect.provideService(Permission.Unattended, [])),
           ),
         ).toMatchObject({ _tag: "Permission.BlockedError" })
+      }),
+    )
+
+    it.effect("authorizes Code Mode calls to Code Mode-eligible TIA tools and rejects gated ones", () =>
+      Effect.gen(function* () {
+        const automations = yield* setup()
+        const ok = yield* automations.create({
+          sessionID,
+          name: "tia-check",
+          trigger: every("1 hour"),
+          action: code('return await tools["tia-portal"].tia_check({})'),
+        })
+        expect(ok.action.type).toBe("code")
+
+        const gated = yield* Effect.flip(
+          automations.create({
+            sessionID,
+            name: "tia-write",
+            trigger: every("1 hour"),
+            action: code('return await tools["tia-portal"].tia_write_probe({})'),
+          }),
+        )
+        expect(gated).toMatchObject({ reason: "Unknown Code Mode tool: tia-portal.tia_write_probe" })
       }),
     )
 

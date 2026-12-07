@@ -269,6 +269,9 @@ export interface Connection {
       readonly name: string
       readonly args?: Record<string, unknown>
       readonly sessionID?: Session.ID
+      /** Receives the server's progress notifications. Absent = the no-op of today, so callers that
+       * do not opt in keep their exact proxy/timeout behavior (the request still carries a token). */
+      readonly onProgress?: (update: { progress: number; total?: number; message?: string }) => void
     } & PerRequest,
   ) => Effect.Effect<CallToolResult, Error>
   /** MCP Events, when the connection declared them and negotiated 2026-07-28 with a server that offers them. Experimental; see `Events`. */
@@ -947,8 +950,9 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
                 signal: claim(signal, input),
                 timeout: execution,
                 // Only asks for a progress token: progress on the response stream can keep proxies from closing it.
-                // The SDK timeout does not reset on progress; execution is the hard wall.
-                onprogress: () => {},
+                // The SDK timeout does not reset on progress; execution is the hard wall. A caller's sink
+                // receives the notifications; no sink = the no-op of today.
+                onprogress: (update) => input.onProgress?.(update),
                 // Always passed, even for a tool we haven't listed, so the SDK never falls back to listing
                 // and caching the raw tools itself. Its types are narrower than what it reads (JSON values,
                 // a string `$schema`); ours keep the server's values. Leaving out `outputSchema` skips the

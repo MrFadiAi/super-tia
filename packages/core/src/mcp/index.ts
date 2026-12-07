@@ -216,6 +216,8 @@ export interface Interface extends State.Transformable<Editor> {
     readonly name: string
     readonly args?: Record<string, unknown>
     readonly sessionID?: Session.ID
+    /** Receives the server's progress notifications; absent = the no-op of today. */
+    readonly onProgress?: (update: { progress: number; total?: number; message?: string }) => void
   }) => Effect.Effect<ToolResult, NotFoundError | ToolCallError>
   readonly instructions: () => Effect.Effect<ServerInstructions[]>
   readonly prompts: () => Effect.Effect<Prompt[]>
@@ -1325,7 +1327,7 @@ export const layer = (options?: Options) =>
         callTool: Effect.fn("MCP.callTool")(function* (input) {
           const server = ServerName.make(input.server)
           const call = (connection: McpClient.Connection) =>
-            connection.callTool({ name: input.name, args: input.args, sessionID: input.sessionID })
+            connection.callTool({ name: input.name, args: input.args, sessionID: input.sessionID, onProgress: input.onProgress })
           const failed = (owner: string) =>
             Effect.mapError(
               (error: Error) =>

@@ -12,6 +12,7 @@ import {
   tia,
   tiaGuidance,
   versionLabel,
+  codemodeCallable,
 } from "../src/prompt.js"
 
 describe("tool names", () => {
@@ -149,5 +150,26 @@ describe("merge", () => {
   test("lists are joined and undefined parts are left out", () => {
     expect(merge(["a", undefined, "b"], "\n")).toBe("a\nb")
     expect(merge([undefined], "\n")).toBe("")
+  })
+})
+
+describe("Code Mode eligibility", () => {
+  test("every write tool is excluded from Code Mode", () => {
+    for (const tool of TIA_WRITE_TOOLS) expect(codemodeCallable(tool)).toBe(false)
+    for (const tool of MERGE_WRITE_TOOLS) expect(codemodeCallable(tool)).toBe(false)
+    expect(codemodeCallable("merge_job_stop")).toBe(false)
+    // the prefixed names never match: the caller strips the tia-portal_ prefix first
+    expect(codemodeCallable(tia("list_plcs"))).toBe(true)
+  })
+
+  test("reads, previews and status tools are script-callable", () => {
+    for (const tool of ["list_plcs", "get_block_content", "search_code", "worker_status", "get_tia_version", "scan_open_projects"]) {
+      expect(codemodeCallable(tool), tool).toBe(true)
+    }
+    for (const tool of ["preview_update_block_logic", "preview_import_hmi_screen", "preview_create_hmi_tag", "preview_apply_write_batch"]) {
+      expect(codemodeCallable(tool), tool).toBe(true)
+    }
+    // compile_check is a write-list tool: direct-only per the automation docs
+    expect(codemodeCallable("compile_check")).toBe(false)
   })
 })
