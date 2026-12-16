@@ -169,8 +169,8 @@ public partial class WindowFlowTests
     public void A_plc_with_a_problem_of_its_own_is_not_ticked_and_the_others_can_go_on()
     {
         using var rig = new Rig(WithChange);
-        // On 02B the DB cannot be exported: there would be no backup for it.
-        SnapshotBuilder.SetStatus(rig.SnapshotDir, "PLF-02B-PLC", "DB_SETTINGS", ExportStatus.Inconsistent, "not compiled (inconsistent)");
+        // On 02B the DB cannot be exported (know-how protected): there would be no backup for it.
+        SnapshotBuilder.SetStatus(rig.SnapshotDir, "PLF-02B-PLC", "DB_SETTINGS", ExportStatus.Unsupported, "know-how protected (unsupported)");
         var flow = ToReview(rig);
         flow.SetValueChecked(true);
 

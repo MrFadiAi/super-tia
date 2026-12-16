@@ -298,8 +298,8 @@ public class WindowRulesTests
             PlcSpec.Create("PLF-01A-PLC", "platform", (ObjectKind.Block, "", "FC_CALLER", "stl_b.xml"), (ObjectKind.Block, "", "FB_TIM", "scl_b.xml")),
             PlcSpec.Create("PLF-02A-PLC", "platform", (ObjectKind.Block, "", "FC_CALLER", "stl_a.xml"), (ObjectKind.Block, "", "FB_TIM", "scl_a.xml")),
             PlcSpec.Create("PLF-02B-PLC", "platform", (ObjectKind.Block, "", "FC_CALLER", "stl_a.xml"), (ObjectKind.Block, "", "FB_TIM", "scl_a.xml")));
-        // FB_TIM on 02B cannot be exported: there is no backup for it.
-        SnapshotBuilder.SetStatus(root, "PLF-02B-PLC", "FB_TIM", ExportStatus.Inconsistent, "not compiled (inconsistent)");
+        // FB_TIM on 02B cannot be exported (know-how protected): there is no backup for it.
+        SnapshotBuilder.SetStatus(root, "PLF-02B-PLC", "FB_TIM", ExportStatus.Unsupported, "know-how protected (unsupported)");
         var snapshot = Snapshot.Load(root);
         var targets = new[] { snapshot.Plcs[1], snapshot.Plcs[2] };
 

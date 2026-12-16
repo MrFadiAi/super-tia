@@ -55,7 +55,7 @@ public class PlanCacheTests
         SnapshotBuilder.SetModified(root, "PLF-02A-PLC", "FC_TEST", "2026-11-03 08:59:11");
         // On 02B a block is not compiled, and its UDT cannot be exported either: a problem for the plan.
         SnapshotBuilder.SetStatus(root, "PLF-02B-PLC", "FC_NOT_COMPILED", ExportStatus.Inconsistent, "not compiled (inconsistent)");
-        SnapshotBuilder.SetStatus(root, "PLF-02B-PLC", "UDT_TEST", ExportStatus.Inconsistent, "not compiled (inconsistent)");
+        SnapshotBuilder.SetStatus(root, "PLF-02B-PLC", "UDT_TEST", ExportStatus.Unsupported, "know-how protected (unsupported)");
         return root;
     }
 

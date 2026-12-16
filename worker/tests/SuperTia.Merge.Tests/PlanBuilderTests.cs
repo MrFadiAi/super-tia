@@ -428,9 +428,9 @@ public class PlanBuilderTests
                 (ObjectKind.Block, "", "FC_CHANGING", "stl_b.xml"),
                 (ObjectKind.TagTable, "", "Default tag table", "tags_t1001.xml")));
         // FC_TEST (number 10) occupies the number of the new block; FC_BROKEN is not compiled in the source;
-        // FC_CHANGING is not compiled in the target but differs; the new tag's address is taken.
+        // FC_CHANGING is know-how protected in the target but differs; the new tag's address is taken.
         SnapshotBuilder.SetStatus(root, "PLF-01A-PLC", "FC_BROKEN", ExportStatus.Inconsistent, "inconsistent (not compiled)");
-        SnapshotBuilder.SetStatus(root, "PLF-02A-PLC", "FC_CHANGING", ExportStatus.Inconsistent, "inconsistent (not compiled)");
+        SnapshotBuilder.SetStatus(root, "PLF-02A-PLC", "FC_CHANGING", ExportStatus.Unsupported, "know-how protected (unsupported)");
 
         var plan = Build(root, "PLF-01A-PLC", "PLF-02A-PLC");
 
@@ -448,6 +448,27 @@ public class PlanBuilderTests
         // Objects that cannot be replaced or created are not operations.
         Assert.DoesNotContain(plan.Targets[0].Operations, o => o.Name == "FC_CHANGING");
         Assert.DoesNotContain(plan.Targets[0].Operations, o => o.Name == "FC_BROKEN");
+    }
+
+    [Fact]
+    public void A_target_that_is_only_not_compiled_is_planned_and_compiled_before_the_copy()
+    {
+        using var dir = new TempDir();
+        var root = SnapshotBuilder.Build(dir.Path,
+            PlcSpec.Create("PLF-01A-PLC", "platform", (ObjectKind.Block, "", "FC_NEW", "stl_b.xml")),
+            PlcSpec.Create("PLF-02A-PLC", "platform", (ObjectKind.Block, "", "FC_NEW", "stl_a.xml")));
+        SnapshotBuilder.SetStatus(root, "PLF-02A-PLC", "FC_NEW", ExportStatus.Inconsistent, "not compiled (inconsistent)");
+
+        var plan = Build(root, "PLF-01A-PLC", "PLF-02A-PLC");
+        var target = plan.Targets[0];
+
+        // The copy compiles the target before it writes, so its uncompiled block can be backed up then: the
+        // plan carries the object and warns about the compile instead of holding the copy.
+        Assert.DoesNotContain(target.Problems, p => p.ObjectName == "FC_NEW");
+        var operation = Assert.Single(target.Operations);
+        Assert.Equal("FC_NEW", operation.Name);
+        Assert.False(operation.Create);
+        Assert.Contains(target.Warnings, w => w.Kind == PlanWarningKind.InconsistentTarget);
     }
 
     [Fact]

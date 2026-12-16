@@ -151,13 +151,31 @@ internal sealed partial class TargetPlanner
                             item.Problem = new PlanProblem { Kind = PlanProblemKind.InconsistentSource, ObjectName = o.Ref.Name, Message = SourceProblem(source) };
                     }
                     else if (o.Message.StartsWith("target:", StringComparison.Ordinal))
-                        item.Problem = new PlanProblem
-                        {
-                            Kind = PlanProblemKind.TargetNotExportable, ObjectName = o.Ref.Name,
-                            Message = "the version in the target cannot be exported ("
-                                + (target != null ? ExportReasons.Describe(target) : "not exported") + "), so there is no backup for it. "
-                                + "Compile the target PLC in TIA Portal and make a new plan."
-                        };
+                    {
+                        // A target that is only not compiled is not a problem: the sync compiles the target before
+                        // it writes (the compile makes its blocks exportable, so the backup can be taken) and puts
+                        // the PLC back when the change adds compile errors. The plan cannot show what the target
+                        // has now, so the object is planned like a new one. Only a target whose version cannot be
+                        // exported for another reason (know-how protected, the export failed) still holds the copy:
+                        // there would be no backup of it to put back.
+                        // A target that is only not compiled is not a problem: the sync compiles the target before
+                        // it writes (the compile makes its blocks exportable, so the backup can be taken) and puts
+                        // the PLC back when the change adds compile errors. The target's version cannot be shown,
+                        // so the operation carries no target hash; the entry still knows the block's number, which
+                        // keeps the number check quiet. Only a target whose version cannot be exported for another
+                        // reason (know-how protected, the export failed) still holds the copy: there would be no
+                        // backup of it to put back.
+                        if (target != null && target.Status == ExportStatus.Inconsistent)
+                            item.Operation = Operation(o, source, target);
+                        else
+                            item.Problem = new PlanProblem
+                            {
+                                Kind = PlanProblemKind.TargetNotExportable, ObjectName = o.Ref.Name,
+                                Message = "the version in the target cannot be exported ("
+                                    + (target != null ? ExportReasons.Describe(target) : "not exported") + "), so there is no backup for it. "
+                                    + "Compile the target PLC in TIA Portal and make a new plan."
+                            };
+                    }
                     break;
             }
             _order.Add(item);

@@ -217,4 +217,30 @@ public partial class WindowFlowTests
         Assert.Equal("PLF-01A-PLC", flow.Source?.Plc);
         Assert.Equal(WindowState.Review, flow.State);
     }
+
+    [Fact]
+    public void A_target_that_is_only_not_compiled_still_gets_the_copy()
+    {
+        using var dir = new TempDir();
+        using var rig = new Rig(WithChange);
+        // FC_MYC is not compiled on 02A (like everything of a project nobody compiled); the source is fine.
+        SnapshotBuilder.SetStatus(rig.SnapshotDir, "PLF-02A-PLC", "FC_MYC", ExportStatus.Inconsistent, "the block is not compiled");
+        var flow = rig.Flow;
+        flow.Search();
+        flow.Read();
+        flow.Pick("PLF-01A-PLC");
+        flow.Next();
+        Assert.Equal(WindowState.Review, flow.State);
+        flow.SetValueChecked(true);
+
+        // The copy goes on: the sync compiles the target before it writes, and puts the PLC back when the
+        // change adds compile errors. Only the version the target has now cannot be shown in the plan.
+        Assert.Null(flow.CopyRefusal);
+        Assert.True(flow.CanCopy);
+        Assert.DoesNotContain(flow.TargetRows.Single(t => t.Plc == "PLF-02A-PLC").Problems, p => p.Contains("FC_MYC"));
+        Assert.Equal(1, flow.TargetRows.Single(t => t.Plc == "PLF-02A-PLC").NotCompiled);
+        // The object is in the plan for that PLC.
+        var plan = flow.Overview!.Plan.Targets.Single(t => t.Plc == "PLF-02A-PLC");
+        Assert.Contains(plan.Operations, o => o.Name == "FC_MYC");
+    }
 }

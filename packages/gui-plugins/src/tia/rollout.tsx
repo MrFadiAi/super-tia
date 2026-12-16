@@ -25,8 +25,8 @@ type Candidate = {
 type ObjectRow = {
   name: string
   what?: string
-  newOn?: string[]
-  replacedOn?: string[]
+  newOn?: number
+  replacedOn?: number
   changes?: string[]
   valueChanges?: string[]
   same?: boolean
@@ -48,6 +48,7 @@ type Target = {
   problems?: string[]
   problemObjects?: string[]
   commonProblem?: boolean
+  /** How many objects of this PLC are not compiled; the copy compiles the PLC first. */
   notCompiled?: number
 }
 
@@ -778,6 +779,12 @@ function Review(props: {
   return (
     <div class="tia-stack" data-testid="tia-rollout-review">
       <h3 class="tia-title">{ctx.t("rollout.review.title")}</h3>
+      {/* One sentence of what will happen: the story before the lists. */}
+      <Show when={objects().length > 0 && count() > 0}>
+        <p class="tia-small tia-muted" data-testid="tia-rollout-summary">
+          {ctx.t("rollout.review.summary", { objects: objects().length, count: count() })}
+        </p>
+      </Show>
       {/* What keeps every PLC from the copy, as the engine says it: unticking one PLC does not help. */}
       <Show when={props.screen()?.commonProblems?.length}>
         <div class="tia-stack" role="alert" data-testid="tia-rollout-problems">
@@ -794,36 +801,56 @@ function Review(props: {
       <span class="tia-small tia-muted">{ctx.t("rollout.review.objects")}</span>
       <div class="tia-list" style={{ "max-height": "260px" }}>
         <For each={objects()}>
-          {(item) => (
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={item.ticked}
-              class="tia-item"
-              style={{ "justify-content": "flex-start", "text-align": "left" }}
-              onClick={() => props.object(item.name, !item.ticked)}
-              disabled={item.alwaysLeftOut}
-            >
-              <span class="tia-grow">
-                <span class="truncate">{item.name}</span>
-                <Show when={item.what}>
-                  <span class="tia-faint"> {item.what}</span>
+          {(item) => {
+            const detail = () => [item.changes ?? [], item.valueChanges ?? []].flat().join(" · ")
+
+            const destination = () =>
+              [
+                item.newOn ? ctx.t("rollout.review.newOn", { count: item.newOn }) : "",
+                item.replacedOn ? ctx.t("rollout.review.replacesOn", { count: item.replacedOn }) : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+
+            return (
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={item.ticked}
+                class="tia-item"
+                style={{ "justify-content": "flex-start", "text-align": "left" }}
+                onClick={() => props.object(item.name, !item.ticked)}
+                disabled={item.alwaysLeftOut}
+              >
+                <span class="tia-stack" style={{ gap: "1px", "min-width": "0" }}>
+                  <span class="tia-row" style={{ gap: "6px" }}>
+                    <span class="truncate">{item.name}</span>
+                    <Show when={item.what}>
+                      <span class="tia-faint">{item.what}</span>
+                    </Show>
+                  </span>
+                  <Show when={detail()}>
+                    <span class="tia-faint tia-small truncate" title={detail()}>{detail()}</span>
+                  </Show>
+                </span>
+                <Show when={destination()}>
+                  <span class="tia-faint">{destination()}</span>
                 </Show>
-                <Show when={item.changes?.length}>
-                  <span class="tia-faint"> {item.changes!.join(" · ")}</span>
+                <Show when={item.alwaysLeftOut}>
+                  <span class="tia-badge">{ctx.t("rollout.review.leftOut")}</span>
                 </Show>
-              </span>
-              <Show when={item.alwaysLeftOut}>
-                <span class="tia-badge">{ctx.t("rollout.review.leftOut")}</span>
-              </Show>
-              <Show when={item.identityRisk}>
-                <span class="tia-badge" data-tone="danger">{ctx.t("rollout.review.identityRisk.badge")}</span>
-              </Show>
-            </button>
-          )}
+                <Show when={item.identityRisk}>
+                  <span class="tia-badge" data-tone="danger">{ctx.t("rollout.review.identityRisk.badge")}</span>
+                </Show>
+              </button>
+            )
+          }}
         </For>
       </div>
       <span class="tia-small tia-muted">{ctx.t("rollout.review.targets")}</span>
+      <Show when={targets().some((item) => (item.notCompiled ?? 0) > 0)}>
+        <span class="tia-faint tia-small">{ctx.t("rollout.review.compilesFirst")}</span>
+      </Show>
       <div class="tia-list">
         <For each={targets()}>
           {(item) => (
@@ -838,14 +865,26 @@ function Review(props: {
             >
               <ctx.ui.Icon name="cube" size="small" />
               <span class="tia-grow truncate">{item.plc}</span>
-              <Show when={item.operations !== undefined}>
-                <span class="tia-faint">{item.operations}</span>
+              <Show when={item.notCompiled}>
+                <span class="tia-badge" data-tone="warning" title={ctx.t("rollout.review.compilesFirst")}>
+                  {ctx.t("rollout.review.notCompiled", { count: item.notCompiled! })}
+                </span>
               </Show>
               <Show when={item.ownVersion?.length}>
                 <span class="tia-badge" data-tone="warning">{item.ownVersion!.join(", ")}</span>
               </Show>
               <Show when={item.commonProblem}>
-                <span class="tia-badge" data-tone="danger">{item.problems?.length ? item.problems.join(" · ") : ctx.t("rollout.review.commonProblem")}</span>
+                <span class="tia-badge" data-tone="danger" title={item.problems?.join("\n")}>
+                  {ctx.t("rollout.review.blocked")}
+                </span>
+              </Show>
+              <Show when={!item.commonProblem && item.problems?.length}>
+                <span class="tia-error tia-small truncate" style={{ "max-width": "45%" }} title={item.problems!.join("\n")}>
+                  {item.problems![0]}
+                </span>
+              </Show>
+              <Show when={!item.commonProblem && item.operations !== undefined}>
+                <span class="tia-faint">{ctx.t("rollout.review.targetGets", { count: item.operations! })}</span>
               </Show>
             </button>
           )}
