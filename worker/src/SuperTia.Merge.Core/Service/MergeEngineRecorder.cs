@@ -71,6 +71,8 @@ public sealed class MergeEngineRecorder : IWindowEngine, IHmiEngine
 
     public bool HasUnsavedChanges(string projectPath) => Record(() => _window!.HasUnsavedChanges(projectPath));
 
+    public PlcCompileReport CompilePlc(string projectPath, string plcName) => Record(() => _window!.CompilePlc(projectPath, plcName));
+
     public SyncReport Copy(SyncPlan plan, IReadOnlyList<string> protectedObjects, string backupRoot, Action<string> log, Action<SyncStep> step, Func<bool> stop) =>
         Record(() => _window!.Copy(plan, protectedObjects, backupRoot, log, step, stop));
 

@@ -5,6 +5,7 @@ using SuperTia.Merge.Config;
 using SuperTia.Merge.Model;
 using SuperTia.Merge.Planning;
 using SuperTia.Merge.Window;
+using SuperTia.Openness.Openness;
 
 namespace SuperTia.Openness.Merge;
 
@@ -115,6 +116,45 @@ public sealed class TiaEngine : IWindowEngine
         catch (TiaSessionException ex)
         {
             throw NotConnected(ex, "Click 'I saved it, check again'");
+        }
+    }
+
+    /// <summary>
+    /// Compiles one PLC (every block of its software) the way the compile command does, through the ONE compile
+    /// route of <see cref="CompileChecker"/>. A compile with errors is an outcome, not a fault: it comes back in
+    /// the report. Nothing of the program is written; the compiled state of the project changes.
+    /// </summary>
+    public PlcCompileReport CompilePlc(string projectPath, string plcName)
+    {
+        try
+        {
+            using var session = Attach(projectPath, _log);
+            var report = CompileChecker.Compile(session.Project, plcName, blockPath: null);
+            return new PlcCompileReport
+            {
+                State = report.OverallState,
+                // A PLC whose compile threw (EngineeringException) is reported with State "Error" but no counted
+                // errors and the reason in its DiagnosticNotes: count it as an error and say the notes too.
+                Errors = report.TotalErrorCount + report.Plcs.Count(p => p.State == "Error" && p.ErrorCount == 0),
+                Warnings = report.TotalWarningCount,
+                Messages = report.Plcs
+                    .SelectMany(p => p.Messages.Select(m =>
+                        (m.Severity.Length > 0 ? "[" + m.Severity + "] " : "") + m.Description + (m.Path.Length > 0 ? " (" + m.Path + ")" : ""))
+                        .Concat(p.DiagnosticNotes))
+                    .Take(10).ToList()
+            };
+        }
+        catch (TiaSessionException ex)
+        {
+            throw NotConnected(ex, "Click Read the PLCs again");
+        }
+        catch (EngineeringException ex)
+        {
+            throw new WindowException("TIA Portal failed to compile " + plcName + ": " + ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new WindowException(ex.Message);
         }
     }
 

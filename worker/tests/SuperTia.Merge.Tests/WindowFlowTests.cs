@@ -104,6 +104,20 @@ public partial class WindowFlowTests
 
         public bool HasUnsavedChanges(string projectPath) => Modified;
 
+        /// <summary>The PLCs the compiles asked for, in order.</summary>
+        public List<string> Compiled { get; } = new();
+
+        /// <summary>What the compile of a PLC gives; a test sets it. Success by default.</summary>
+        public Func<string, PlcCompileReport> CompileOutcomeOf { get; set; } = _ => new PlcCompileReport { State = "Success" };
+        public WindowException? FailOnCompile;
+
+        public PlcCompileReport CompilePlc(string projectPath, string plcName)
+        {
+            Compiled.Add(plcName);
+            if (FailOnCompile != null) throw FailOnCompile;
+            return CompileOutcomeOf(plcName);
+        }
+
         public SyncReport Copy(SyncPlan plan, IReadOnlyList<string> protectedObjects, string backupRoot, Action<string> log, Action<SyncStep> step, Func<bool> stop)
         {
             Copied.Add(plan);
@@ -502,7 +516,7 @@ public partial class WindowFlowTests
         Assert.Equal("PLF-01A-PLC", rig.Flow.Source!.Plc);
         Assert.Equal(WindowState.Pick, rig.Flow.State);
         Assert.StartsWith("PLF-08B-PLC has 1 object that is not compiled", rig.Flow.Error);
-        Assert.Contains("Compile that PLC in TIA Portal", rig.Flow.Error);
+        Assert.Contains("Compile the PLC — from Super Tia or in TIA Portal", rig.Flow.Error);
     }
 
     [Fact]
@@ -545,7 +559,7 @@ public partial class WindowFlowTests
         Assert.Equal(WindowState.Pick, rig.Flow.State);
         Assert.Null(rig.Flow.Source);
         Assert.StartsWith("PLF-08A-PLC has 1 object that is not compiled", rig.Flow.Notice);
-        Assert.Contains("Compile that PLC in TIA Portal, then click Read the PLCs again.", rig.Flow.Notice);
+        Assert.Contains("Compile the PLC — from Super Tia or in TIA Portal", rig.Flow.Notice);
         // He can still choose a PLC that can be read.
         rig.Flow.Pick("PLF-01A-PLC");
         rig.Flow.Next();

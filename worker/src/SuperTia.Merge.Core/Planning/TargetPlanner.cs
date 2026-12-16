@@ -45,10 +45,14 @@ internal sealed partial class TargetPlanner
     private readonly List<PlanProblem> _tagTableProblems = new();
     private TagSet _targetTags = new();
     private PlanWarning? _notCompiled;
+    /// <summary>He answered the question and uses a PLC whose objects cannot all be read:
+    /// what the source cannot export is left out of the plan, without a problem (see Prepare).</summary>
+    private readonly bool _acceptUnreadableSource;
     private string _fingerprint = "";
 
+    /// <summary>The plan for one target PLC, with the acceptance of the question before a not-compiled source: what the source cannot export is left out without a problem.</summary>
     public TargetPlanner(Snapshot snapshot, string sourcePlc, PlcInfo target, FamilyConfig family,
-        FamilyVersions versions, IImportHistory history)
+        FamilyVersions versions, IImportHistory history, bool acceptUnreadableSource = false)
     {
         _snapshot = snapshot;
         _sourcePlc = sourcePlc;
@@ -56,11 +60,11 @@ internal sealed partial class TargetPlanner
         _family = family;
         _versions = versions;
         _history = history;
+        _acceptUnreadableSource = acceptUnreadableSource;
         _index = new ExportIndex(snapshot);
         _sourceEntries = snapshot.EntriesOf(sourcePlc);
         _targetEntries = snapshot.EntriesOf(target.Plc);
     }
-
     /// <summary>A block or type of the diff with everything the filter decides about it.</summary>
     private sealed class Item
     {
@@ -139,8 +143,13 @@ internal sealed partial class TargetPlanner
                     break;
                 case DiffCategory.Unexportable:
                     // Missing and unexportable come first in the diff; protected objects that cannot be compared land here too.
+                    // With the acceptance (the question before a not-compiled PLC is used as the one with the change),
+                    // what the source cannot export is left out without a problem: he confirmed that it is not copied.
                     if (o.Message.StartsWith("source:", StringComparison.Ordinal))
-                        item.Problem = new PlanProblem { Kind = PlanProblemKind.InconsistentSource, ObjectName = o.Ref.Name, Message = SourceProblem(source) };
+                    {
+                        if (!_acceptUnreadableSource)
+                            item.Problem = new PlanProblem { Kind = PlanProblemKind.InconsistentSource, ObjectName = o.Ref.Name, Message = SourceProblem(source) };
+                    }
                     else if (o.Message.StartsWith("target:", StringComparison.Ordinal))
                         item.Problem = new PlanProblem
                         {

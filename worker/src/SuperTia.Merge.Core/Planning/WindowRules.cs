@@ -192,9 +192,9 @@ public sealed class CopyOverview
     /// </summary>
     public static CopyOverview Make(Snapshot snapshot, string sourcePlc, IReadOnlyList<PlcInfo> targets, FamilyConfig family,
         IReadOnlyList<string>? onlyGlobs, string projectPath, string planId, IImportHistory? history, PlanCache? cache = null,
-        IReadOnlyList<string>? notAgain = null)
+        IReadOnlyList<string>? notAgain = null, bool acceptUnreadableSource = false)
     {
-        var plan = PlanBuilder.Build(snapshot, sourcePlc, targets, family, onlyGlobs ?? Array.Empty<string>(), projectPath, planId, history, cache, notAgain: notAgain);
+        var plan = PlanBuilder.Build(snapshot, sourcePlc, targets, family, onlyGlobs ?? Array.Empty<string>(), projectPath, planId, history, cache, notAgain: notAgain, acceptUnreadableSource: acceptUnreadableSource);
         var ready = new List<PlanTarget>();
         var decision = new List<PlanTarget>();
         var withProblems = new List<PlanTarget>();

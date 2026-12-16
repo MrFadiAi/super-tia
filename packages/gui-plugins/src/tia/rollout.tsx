@@ -115,6 +115,8 @@ type Screen = {
   protectedNames?: string[]
   leftOutByRule?: string[]
   commonProblems?: string[]
+  /** The sentence when the PLC with the change is used although it is not compiled: what is left out. */
+  acceptedNotCompiled?: string
   stepLine?: string
   done?: number
   putBack?: number
@@ -450,6 +452,26 @@ export default function Rollout(props: { session: () => MountedSession }) {
     if (job) void call("merge_job_stop", { id: job.id })
   }
 
+  /** A PLC whose objects cannot all be read: asks the engine's question before it is used as the one with the
+   * change; on yes the engine picks it with the acceptance, and the objects it cannot read are left out of the copy. */
+  const confirmBlocked = async (plc: string) => {
+    try {
+      const question = await read<{ confirmation: Confirmation }>(call("merge_action", { action: "win.pick_confirmation", arguments: { plc } }))
+
+      const yes = await ctx.dialogs.confirm({
+        title: question.confirmation.title,
+        description: question.confirmation.text,
+        confirm: question.confirmation.yesButton,
+        cancel: question.confirmation.noButton,
+      })
+
+      if (!yes) return
+      await step("win.pick", { plc, acceptNotCompiled: true })
+    } catch (cause) {
+      setFailed(message(cause))
+    }
+  }
+
   return (
     <div class="tia-stack" data-testid="tia-rollout" data-state={state()}>
       <div class="tia-row">
@@ -502,7 +524,15 @@ export default function Rollout(props: { session: () => MountedSession }) {
           <Start screen={current} openSettings={() => void start(() => read<Started>(call("merge_action", { action: "win.open_settings" })), "Reading")} read={() => void start(() => read<Started>(call("merge_action", { action: "win.read" })), "Reading")} />
         </Match>
         <Match when={state() === "Pick"}>
-          <Pick screen={current} pick={(plc) => void step("win.pick", { plc })} next={() => void step("win.next")} grid={() => void step("win.show_grid")} back={() => void step("win.back")} />
+          <Pick
+            screen={current}
+            pick={(plc) => void step("win.pick", { plc })}
+            compile={(plc) => void start(() => read<Started>(call("merge_action", { action: "win.compile", arguments: { plc } })), "Reading")}
+            confirmBlocked={(plc) => void confirmBlocked(plc)}
+            next={() => void step("win.next")}
+            grid={() => void step("win.show_grid")}
+            back={() => void step("win.back")}
+          />
         </Match>
         <Match when={state() === "Review"}>
           <Review
@@ -651,8 +681,19 @@ function Working_(props: { screen: () => Screen | undefined; working: Working; l
   )
 }
 
-/** Which PLC has the change. */
-function Pick(props: { screen: () => Screen | undefined; pick: (plc: string) => void; next: () => void; grid: () => void; back: () => void }) {
+/** Which PLC has the change. A PLC whose objects cannot all be read: click it to answer the engine's question
+ * first (what it cannot read is left out of the copy), or compile it and read again. */
+function Pick(props: {
+  screen: () => Screen | undefined
+  pick: (plc: string) => void
+  /** Compiles the PLC in TIA Portal from Super Tia (win.compile), then the reading runs by itself. */
+  compile: (plc: string) => void
+  /** Asks the engine's question before a PLC whose objects cannot all be read becomes the one with the change. */
+  confirmBlocked: (plc: string) => void
+  next: () => void
+  grid: () => void
+  back: () => void
+}) {
   const ctx = usePlugin<typeof definition>()
   const candidates = () => props.screen()?.candidates ?? []
   const source = () => props.screen()?.source?.plc
@@ -667,19 +708,33 @@ function Pick(props: { screen: () => Screen | undefined; pick: (plc: string) => 
             const refusal = () => props.screen()?.pickRefusals?.find((row) => row.plc === item.plc)?.reason
 
             return (
-              <button type="button" role="radio" aria-checked={source() === item.plc} class="tia-item" onClick={() => props.pick(item.plc)} disabled={item.cannotBeSource} title={refusal()}>
-                <ctx.ui.Icon name="cube" size="small" />
-                <span class="tia-grow truncate">{item.plc}</span>
-                <Show when={item.differingObjects !== undefined}>
-                  <span class="tia-faint">{item.differingObjects}</span>
+              <>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={source() === item.plc}
+                  class="tia-item"
+                  onClick={() => (item.cannotBeSource ? props.confirmBlocked(item.plc) : props.pick(item.plc))}
+                  title={refusal()}
+                >
+                  <ctx.ui.Icon name="cube" size="small" />
+                  <span class="tia-grow truncate">{item.plc}</span>
+                  <Show when={item.differingObjects !== undefined}>
+                    <span class="tia-faint">{item.differingObjects}</span>
+                  </Show>
+                  <Show when={item.notCompiled}>
+                    <span class="tia-badge" data-tone="danger">{ctx.t("portal.blocks.inconsistent")}</span>
+                  </Show>
+                  <Show when={refusal()}>
+                    <span class="tia-faint truncate" style={{ "max-width": "40%" }}>{refusal()}</span>
+                  </Show>
+                </button>
+                <Show when={item.cannotBeSource}>
+                  <button type="button" class="tia-chip" style={{ "margin-left": "30px", "align-self": "flex-start" }} onClick={() => props.compile(item.plc)}>
+                    {ctx.t("rollout.pick.compile")}
+                  </button>
                 </Show>
-                <Show when={item.notCompiled}>
-                  <span class="tia-badge" data-tone="danger">{ctx.t("portal.blocks.inconsistent")}</span>
-                </Show>
-                <Show when={refusal()}>
-                  <span class="tia-faint truncate" style={{ "max-width": "40%" }}>{refusal()}</span>
-                </Show>
-              </button>
+              </>
             )
           }}
         </For>
@@ -730,6 +785,11 @@ function Review(props: {
             {(problem) => <p class="tia-error tia-small">{problem}</p>}
           </For>
         </div>
+      </Show>
+      <Show when={props.screen()?.acceptedNotCompiled}>
+        <p class="tia-small tia-warning" role="status" data-testid="tia-rollout-not-compiled-accepted">
+          {props.screen()?.acceptedNotCompiled}
+        </p>
       </Show>
       <span class="tia-small tia-muted">{ctx.t("rollout.review.objects")}</span>
       <div class="tia-list" style={{ "max-height": "260px" }}>

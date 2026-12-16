@@ -77,9 +77,11 @@ public static class MergeActions
         // ---- the window for PLCs: reading ---------------------------------------------------------------------------------
         Job("win.read", writes: false, canStop: false, "Reads the PLCs of the ticked groups (nothing is changed in the project); goes on to the next screen.", "everything"),
         Job("win.read_again", writes: false, canStop: false, "Reads the PLCs again and comes back to the review with the same PLC with the change."),
+        Job("win.compile", writes: false, canStop: false, "Compiles one PLC in TIA Portal and reads the PLCs again: the objects the earlier reading could not read are exported now. The panel comes back to 'Which PLC has the change?'.", "plc"),
         Job("win.check_saved", writes: false, canStop: false, "Asks TIA Portal whether the project is saved now ('I saved it, check again')."),
         // ---- the window for PLCs: which PLC has the change ---------------------------------------------------------------
-        Step("win.pick", "Chooses the PLC that has the change; it is never copied from a PLC that was not picked.", "plc"),
+        Step("win.pick", "Chooses the PLC that has the change; it is never copied from a PLC that was not picked. With acceptNotCompiled (after the question), a PLC whose objects cannot all be read can be the one with the change: what Super Tia cannot read is left out of the copy.", "plc", "acceptNotCompiled"),
+        Step("win.pick_confirmation", "The question before a PLC whose objects cannot all be read becomes the one with the change: title, text and buttons. Nothing is picked.", "plc"),
         Step("win.next", "From 'Which PLC has the change?' to 'What will change': makes the plan."),
         Step("win.back", "One step back."),
         // ---- the window for PLCs: what will change ------------------------------------------------------------------------

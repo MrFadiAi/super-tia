@@ -103,6 +103,12 @@ public sealed partial class WindowFlow
     private HashSet<string>? _tickedUndoPlcs;
     private IReadOnlyList<string> _checkedValues = Array.Empty<string>();
 
+    /// <summary>
+    /// True when he answered the question and uses a PLC whose objects cannot all be read as the one with the
+    /// change: what the PLC cannot read is left out of the copy, whatever it is. New reading, new question.
+    /// </summary>
+    private bool _notCompiledAccepted;
+
     // ---- which PLC has the change -------------------------------------------------------------------
 
     public IReadOnlyList<SourceCandidate> Candidates { get; private set; } = Array.Empty<SourceCandidate>();
@@ -154,25 +160,59 @@ public sealed partial class WindowFlow
 
     /// <summary>Why a PLC with objects that are not compiled cannot be the PLC with the change; the grid says it for a column too.</summary>
     private static string NotCompiledNotice(string plc, int count) =>
-        plc + " has " + Count(count, "object") + " that " + (count == 1 ? "is" : "are") + " not compiled, so Super Tia cannot read what changed on it."
-        + " Compile that PLC in TIA Portal, then click Read the PLCs again.";
+        plc + " has " + Count(count, "object") + " that " + (count == 1 ? "is" : "are") + " not compiled, so Super Tia can no longer read what changed on it."
+        + " Compile the PLC — from Super Tia or in TIA Portal — and read the PLCs again; or use it anyway:"
+        + " the objects that cannot be read are left out of the copy.";
 
-    /// <summary>He clicked the PLC that has the change. Nothing is ever copied from a PLC he did not click.</summary>
-    public void Pick(string plc)
+    /// <summary>
+    /// He clicked the PLC that has the change. Nothing is ever copied from a PLC he did not click. A PLC whose
+    /// objects cannot all be read needs his acceptance (acceptNotCompiled): he confirmed the question before it
+    /// (win.pick_confirmation) that the objects Super Tia cannot read are left out of the copy.
+    /// </summary>
+    public void Pick(string plc, bool acceptNotCompiled = false)
     {
         if (IsBusy) return;
         var candidate = Candidates.FirstOrDefault(c => Same(c.Plc, plc));
         var refusal = PickRefusal(plc);
-        if (candidate == null || refusal != null)
+        if (candidate == null || (refusal != null && !acceptNotCompiled))
         {
             Error = refusal ?? "This PLC is not in the list of PLCs that differ.";
             Touch();
             return;
         }
+        _notCompiledAccepted = acceptNotCompiled;
         Source = candidate;
         Error = "";
         Touch();
     }
+
+    /// <summary>
+    /// The question before a PLC whose objects cannot all be read becomes the one with the change: it says how
+    /// many objects cannot be read and what happens to them. Nothing is picked yet.
+    /// </summary>
+    public WindowConfirmation PickConfirmation(string plc)
+    {
+        var candidate = Candidates.FirstOrDefault(c => Same(c.Plc, plc));
+        if (candidate == null)
+            throw new InvalidOperationException("This PLC is not in the list of PLCs that differ.");
+        return new WindowConfirmation
+        {
+            Title = "Use " + plc + " although it is not compiled?",
+            Text = plc + " has " + Count(candidate.NotCompiled, "object") + " that Super Tia cannot read (not compiled)."
+                + " What changed on them cannot be known; they are left out of this copy. Compile the PLC to copy them.",
+            YesButton = "Use this PLC anyway",
+            NoButton = "Back"
+        };
+    }
+
+    /// <summary>
+    /// The sentence on the review when he uses a PLC whose objects cannot all be read: what is left out of the
+    /// copy. Empty when the PLC with the change can be read completely.
+    /// </summary>
+    public string AcceptedNotCompiledText =>
+        !_notCompiledAccepted || Source == null ? "" :
+        Source.NotCompiled == 0 ? ""
+        : Source.Plc + " has " + Count(Source.NotCompiled, "object") + " that Super Tia cannot read (not compiled). They are left out of this copy.";
 
     /// <summary>From "which PLC" to "what will change". Takes a moment: every object of every other PLC of the group is compared.</summary>
     public void Next()
@@ -393,7 +433,18 @@ public sealed partial class WindowFlow
     {
         var plc = SwitchPlc;
         if (IsBusy || plc == null) return;
-        Source = Candidates.FirstOrDefault(c => Same(c.Plc, plc)) ?? new SourceCandidate { Plc = plc, Family = _family.Name };
+        var candidate = Candidates.FirstOrDefault(c => Same(c.Plc, plc));
+        if (candidate != null && candidate.CannotBeSource)
+        {
+            // The switch offers a PLC whose objects cannot all be read: only the question on the Pick screen
+            // (win.pick_confirmation) may allow that, and the switch has no question. Refuse with the reason.
+            Error = PickRefusal(candidate);
+            Touch();
+            return;
+        }
+        // Another PLC with the change is another question; an accepted not-compiled PLC does not carry over.
+        _notCompiledAccepted = false;
+        Source = candidate ?? new SourceCandidate { Plc = plc, Family = _family.Name };
         Next();
     }
 
@@ -489,7 +540,11 @@ public sealed partial class WindowFlow
     {
         if (IsBusy) return;
         var plc = Source?.Plc;
+        // The acceptance for a not-compiled PLC holds as long as he keeps the same PLC with the change:
+        // it is his answer to the question for this reading, and the re-read asks it again only later.
+        var accepted = _notCompiledAccepted;
         Read();
+        _notCompiledAccepted = accepted;
         if (State != WindowState.Pick) return;
         var again = Candidates.FirstOrDefault(c => Same(c.Plc, plc));
         if (again == null)
@@ -514,11 +569,11 @@ public sealed partial class WindowFlow
     {
         var others = Others();
         // Everything that differs between the PLC with the change and the other PLCs: the complete list of objects.
-        var everything = PlanBuilder.Build(_snapshot!, Source!.Plc, others, _family, Array.Empty<string>(), _snapshot!.ProjectPath, Placeholder, _history, _planCache);
+        var everything = PlanBuilder.Build(_snapshot!, Source!.Plc, others, _family, Array.Empty<string>(), _snapshot!.ProjectPath, Placeholder, _history, _planCache, acceptUnreadableSource: _notCompiledAccepted);
         _allObjects = CopyObjects.Of(everything);
         _protectedProblems = everything.Targets.SelectMany(t => t.Problems)
             .Where(p => p.Kind == PlanProblemKind.ProtectedStructure).Select(p => p.Message).Distinct().ToList();
-        _offered = CopyOverview.Make(_snapshot!, Source!.Plc, others, _family, Only(), _snapshot!.ProjectPath, Placeholder, _history, _planCache, NotAgain());
+        _offered = CopyOverview.Make(_snapshot!, Source!.Plc, others, _family, Only(), _snapshot!.ProjectPath, Placeholder, _history, _planCache, NotAgain(), acceptUnreadableSource: _notCompiledAccepted);
         // The list he ticks in: every object, with what the ticked PLCs get of it. An object no ticked PLC gets stays
         // in the list (with nothing counted), so that he can see it and tick it.
         var ticked = new HashSet<string>(TickedTargets, StringComparer.OrdinalIgnoreCase);
@@ -527,12 +582,12 @@ public sealed partial class WindowFlow
         {
             Name = o.Name, What = o.What, SourceVersionPlcs = o.SourceVersionPlcs, TargetVersionPlcs = o.TargetVersionPlcs
         }).ToList();
-        Overview = CopyOverview.Make(_snapshot!, Source!.Plc, TickedTargetsInfo(), _family, Only(), _snapshot!.ProjectPath, Placeholder, _history, _planCache, NotAgain());
+        Overview = CopyOverview.Make(_snapshot!, Source!.Plc, TickedTargetsInfo(), _family, Only(), _snapshot!.ProjectPath, Placeholder, _history, _planCache, NotAgain(), acceptUnreadableSource: _notCompiledAccepted);
     }
 
     /// <summary>The plan as it is carried out: the ticked PLCs and ticked objects, with its own id.</summary>
     private SyncPlan MakePlan(string planId) =>
-        PlanBuilder.Build(_snapshot!, Source!.Plc, TickedTargetsInfo(), _family, Only(), _snapshot!.ProjectPath, planId, _history, _planCache, notAgain: NotAgain());
+        PlanBuilder.Build(_snapshot!, Source!.Plc, TickedTargetsInfo(), _family, Only(), _snapshot!.ProjectPath, planId, _history, _planCache, notAgain: NotAgain(), acceptUnreadableSource: _notCompiledAccepted);
 
     /// <summary>
     /// What he unticked of the objects that are only copied again because they use a PLC data type the plan replaces:

@@ -135,6 +135,7 @@ export default {
   "rollout.pick.next": "Next: what will change",
   "rollout.pick.candidates": "PLC with the change",
   "rollout.pick.grid": "All PLCs next to each other",
+  "rollout.pick.compile": "Compile this PLC and read again",
   "rollout.review.title": "What will change",
   "rollout.review.objects": "Objects to copy",
   "rollout.review.targets": "PLCs that get the copy",

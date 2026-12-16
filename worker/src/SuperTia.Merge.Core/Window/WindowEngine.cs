@@ -39,6 +39,19 @@ public sealed class ProjectReading
     public string ReusedBaselineAt { get; set; } = "";
 }
 
+/// <summary>What compiling one PLC gave: how it went, and what TIA Portal said about it.</summary>
+public sealed class PlcCompileReport
+{
+    /// <summary>"Success", "Warning" or "Error" — the worst state of the compile.</summary>
+    public string State { get; set; } = "";
+
+    public int Errors { get; set; }
+    public int Warnings { get; set; }
+
+    /// <summary>The compile messages, as short lines for a person.</summary>
+    public IReadOnlyList<string> Messages { get; set; } = Array.Empty<string>();
+}
+
 /// <summary>
 /// What the window needs from TIA Portal. The window program supplies the real one; a test supplies a fake.
 /// Every method blocks until it is done and is called on the window's worker thread. A refusal before anything
@@ -47,6 +60,13 @@ public sealed class ProjectReading
 /// </summary>
 public interface IWindowEngine
 {
+    /// <summary>
+    /// Compiles one PLC of the project in TIA Portal (all of its blocks, the way the compile command does) and
+    /// reports how it went: the report names errors and warnings, never throws for them — a compile with errors
+    /// is an outcome the window shows, not a fault of the engine. The compile changes compiled state only;
+    /// nothing of the program is written.
+    /// </summary>
+    PlcCompileReport CompilePlc(string projectPath, string plcName);
     /// <summary>The projects TIA Portal has open; nothing is connected.</summary>
     IReadOnlyList<OpenProject> FindProjects();
 

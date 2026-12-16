@@ -433,37 +433,113 @@ public sealed partial class WindowFlow
         Reading = null;
         _readNames = new Dictionary<int, string>();
         ReadingSummary = "";
-        Run("Reading the PLCs of " + project.ProjectName + " from TIA Portal ...", () =>
-        {
-            var dir = Path.Combine(_store.StateDir, "snapshots", DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
-            var baseline = ReadEverything ? null : BaselineReuse.NewestSnapshot(_store.StateDir, project.ProjectPath, dir);
-            var reading = _engine.ReadAll(project.ProjectPath, FamiliesToRead, dir, baseline, Path.Combine(_store.StateDir, "snapshots"), p =>
-            {
-                // The new dictionary replaces the old one; the old one is never changed, so the window thread can keep reading it.
-                if (p.PlcIndex > 0) _readNames = new Dictionary<int, string>(_readNames) { [p.PlcIndex] = p.Plc };
-                Reading = new SnapshotProgress { Plc = p.Plc, Done = p.Done, Total = p.Total, PlcIndex = p.PlcIndex, Plcs = p.Plcs };
-                Touch();
-            });
-            Reading = null;
-            _snapshot = reading.Snapshot;
-            _known = _snapshot.Plcs.GroupBy(p => p.Family, StringComparer.OrdinalIgnoreCase)
-                .Where(g => g.Key.Length > 0).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
-            SnapshotDir = _snapshot.Dir;
-            ProjectState = new ProjectState { ProjectPath = project.ProjectPath, IsModified = reading.IsModified, Plcs = _snapshot.Plcs };
-            ReadAt = DateTime.Now;
-            ReadingSummary = reading.Reused == 0
-                || !DateTime.TryParse(reading.ReusedBaselineAt, null, System.Globalization.DateTimeStyles.RoundtripKind, out var taken)
-                    ? ""
-                    : reading.Reused + " of " + reading.Snapshot.Entries.Count + " objects were the same as in the reading of "
-                      + taken.ToLocalTime().ToString("HH:mm") + " and were not exported again";
-            // The state folder must not grow with every reading: the oldest readings that no plan needs go.
-            foreach (var name in SnapshotPruning.Prune(_store.StateDir)) Log("removed an old reading: " + name);
-            FindCandidates();
-            AfterReading();
-        });
-        // A reading that did not finish leaves nothing to show: back to the start, with the reason.
+        // A new reading is a new question: the acceptance for a not-compiled PLC with the change does not carry over.
+        _notCompiledAccepted = false;
+        Run("Reading the PLCs of " + project.ProjectName + " from TIA Portal ...", ReadAllNow);
+        // A reading that did not finish leaves nothing to show: back to the now empty screen with the reason.
         if (State == WindowState.Reading) State = WindowState.Start;
         Touch();
+    }
+
+    /// <summary>
+    /// Compiles one PLC of the project in TIA Portal and reads the PLCs again. A PLC whose objects cannot all
+    /// be read cannot be the one with the change; the compile makes the objects that the earlier reading could
+    /// not read readable, and the incremental reading takes over everything that still matches the earlier
+    /// reading, so only what was missing is exported. From the Pick screen.
+    /// </summary>
+    public void CompileAndRead(string plc)
+    {
+        if (IsBusy) return;
+        var project = Project;
+        if (project == null || !project.HasProject) return;
+        if (ReadRefusal != null)
+        {
+            Error = ReadRefusal;
+            Touch();
+            return;
+        }
+        State = WindowState.Reading;
+        Reading = null;
+        _readNames = new Dictionary<int, string>();
+        ReadingSummary = "";
+        Run("Compiling " + plc + " in TIA Portal ...", () =>
+        {
+            PlcCompileReport report;
+            try
+            {
+                report = _engine.CompilePlc(project.ProjectPath, plc);
+            }
+            catch (WindowException ex)
+            {
+                // The compile could not run at all (TIA Portal did not answer, the name is not there). The
+                // reading on the screen is still good: stay on the Pick screen with the reason.
+                Error = ex.Message;
+                State = WindowState.Pick;
+                return;
+            }
+            if (report.Errors > 0 || report.State == "Error")
+            {
+                // The PLC is still unreadable: the screen keeps saying which objects are missing, with the
+                // diagnostics of the compile so he can fix them in TIA Portal and click the button again.
+                Notice = CompileNotice(plc, report);
+                State = WindowState.Pick;
+                return;
+            }
+            if (report.Warnings > 0) Busy = "TIA Portal compiled " + plc + " with " + Count(report.Warnings, "warning") + ". " + "Reading the PLCs ...";
+            else Busy = "Reading the PLCs ...";
+            Touch();
+            // A new reading is a new question: the acceptance for a not-compiled PLC with the change does not carry over.
+            _notCompiledAccepted = false;
+            ReadAllNow();
+            // AfterReading made its own notice (empty when all is well); the warnings of the compile are said on top of it.
+            if (report.Warnings > 0)
+                Notice = Notice.Length == 0
+                    ? "TIA Portal compiled " + plc + " with " + Count(report.Warnings, "warning") + "."
+                    : Notice + " TIA Portal compiled " + plc + " with " + Count(report.Warnings, "warning") + ".";
+        });
+        // The compile failed: the screen keeps the Pick screen with the diagnostics. A reading that did not
+        // finish leaves nothing to show: back to the start, with the reason.
+        if (State == WindowState.Reading) State = WindowState.Start;
+        Touch();
+    }
+
+    /// <summary>The notice after a compile with errors: the counts and the first lines of TIA Portal.</summary>
+    private static string CompileNotice(string plc, PlcCompileReport report) =>
+        plc + " was compiled with " + Count(report.Errors, "error")
+        + (report.Warnings > 0 ? " and " + Count(report.Warnings, "warning") : "")
+        + ". Super Tia cannot read the PLC until the errors are solved in TIA Portal. "
+        + string.Join(" ", report.Messages.Take(3));
+
+    /// <summary>The reading that <see cref="Read"/> and <see cref="CompileAndRead"/> run: every PLC of the ticked groups is
+    /// exported (a re-read takes over what matches the earlier reading), the candidates are found and the window goes on.</summary>
+    private void ReadAllNow()
+    {
+        var project = Project!;
+        var dir = Path.Combine(_store.StateDir, "snapshots", DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
+        var baseline = ReadEverything ? null : BaselineReuse.NewestSnapshot(_store.StateDir, project.ProjectPath, dir);
+        var reading = _engine.ReadAll(project.ProjectPath, FamiliesToRead, dir, baseline, Path.Combine(_store.StateDir, "snapshots"), p =>
+        {
+            // The new dictionary replaces the old one; the old one is never changed, so the window thread can keep reading it.
+            if (p.PlcIndex > 0) _readNames = new Dictionary<int, string>(_readNames) { [p.PlcIndex] = p.Plc };
+            Reading = new SnapshotProgress { Plc = p.Plc, Done = p.Done, Total = p.Total, PlcIndex = p.PlcIndex, Plcs = p.Plcs };
+            Touch();
+        });
+        Reading = null;
+        _snapshot = reading.Snapshot;
+        _known = _snapshot.Plcs.GroupBy(p => p.Family, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Key.Length > 0).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        SnapshotDir = _snapshot.Dir;
+        ProjectState = new ProjectState { ProjectPath = project.ProjectPath, IsModified = reading.IsModified, Plcs = _snapshot.Plcs };
+        ReadAt = DateTime.Now;
+        ReadingSummary = reading.Reused == 0
+            || !DateTime.TryParse(reading.ReusedBaselineAt, null, System.Globalization.DateTimeStyles.RoundtripKind, out var taken)
+                ? ""
+                : reading.Reused + " of " + reading.Snapshot.Entries.Count + " objects were the same as in the reading of "
+                  + taken.ToLocalTime().ToString("HH:mm") + " and were not exported again";
+        // The state folder must not grow with every reading: the oldest readings that no plan needs go.
+        foreach (var name in SnapshotPruning.Prune(_store.StateDir)) Log("removed an old reading: " + name);
+        FindCandidates();
+        AfterReading();
     }
 
     /// <summary>The PLCs that differ from the others of their group, as the last reading shows them.</summary>

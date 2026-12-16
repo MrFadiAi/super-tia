@@ -77,10 +77,13 @@ public static class WindowActions
             return Run(f, j, refusals, stateDir, f.Read);
         });
         router.Register("win.read_again", (a, j) => Run(flow(), j, refusals, stateDir, flow().ReadAgain));
+        router.Register("win.compile", (a, j) => Run(flow(), j, refusals, stateDir, () => flow().CompileAndRead(a.String("plc") ?? "")));
         router.Register("win.check_saved", (a, j) => Run(flow(), j, refusals, stateDir, flow().CheckSaved));
 
         // ---- which PLC has the change -------------------------------------------------------------------------------------
-        router.Register("win.pick", (a, j) => { var f = flow(); f.Pick(a.String("plc") ?? ""); return Screen(); });
+        router.Register("win.pick", (a, j) => { var f = flow(); f.Pick(a.String("plc") ?? "", a.Bool("acceptNotCompiled")); return Screen(); });
+        router.Register("win.pick_confirmation", (a, j) => MergeJson.Model(
+            ("confirmation", WindowScreens.Confirmation(flow().PickConfirmation(a.String("plc") ?? ""))), ("written", false)));
         router.Register("win.next", (a, j) => { var f = flow(); f.Next(); return Screen(); });
         router.Register("win.back", (a, j) => { var f = flow(); f.Back(); return Screen(); });
 

@@ -127,6 +127,7 @@ public static class WindowScreens
         model["leftOutByRule"] = flow.LeftOutByRule;
         model["copyRefusal"] = flow.CopyRefusal;
         model["canCopy"] = flow.CanCopy;
+        model["acceptedNotCompiled"] = flow.AcceptedNotCompiledText;
     }
 
     private static void Running(WindowFlow flow, Dictionary<string, object?> model)

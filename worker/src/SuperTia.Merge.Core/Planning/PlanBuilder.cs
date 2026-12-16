@@ -24,7 +24,7 @@ public static class PlanBuilder
     /// </summary>
     public static SyncPlan Build(Snapshot snapshot, string sourcePlc, IReadOnlyList<PlcInfo> targets, FamilyConfig family,
         IReadOnlyList<string> only, string projectPath, string? planId = null, IImportHistory? history = null, PlanCache? cache = null,
-        bool copyAgain = true, IReadOnlyList<string>? notAgain = null)
+        bool copyAgain = true, IReadOnlyList<string>? notAgain = null, bool acceptUnreadableSource = false)
     {
         var plan = new SyncPlan
         {
@@ -44,8 +44,8 @@ public static class PlanBuilder
         foreach (var target in targets)
         {
             var planner = cache != null
-                ? cache.Planner(snapshot, sourcePlc, target, family, versions, history)
-                : new TargetPlanner(snapshot, sourcePlc, target, family, versions, history);
+                ? cache.Planner(snapshot, sourcePlc, target, family, versions, history, acceptUnreadableSource)
+                : new TargetPlanner(snapshot, sourcePlc, target, family, versions, history, acceptUnreadableSource);
             plan.Targets.Add(planner.Build(only, copyAgain, notAgain ?? Array.Empty<string>()));
         }
         return plan;
@@ -79,12 +79,14 @@ public sealed class PlanCache
         return _versions ??= new FamilyVersions(snapshot, family);
     }
 
-    internal TargetPlanner Planner(Snapshot snapshot, string sourcePlc, PlcInfo target, FamilyConfig family, FamilyVersions versions, IImportHistory history)
+    internal TargetPlanner Planner(Snapshot snapshot, string sourcePlc, PlcInfo target, FamilyConfig family, FamilyVersions versions, IImportHistory history,
+        bool acceptUnreadableSource = false)
     {
         Versions(snapshot, sourcePlc, family, history);
-        var key = target.Plc + "\n" + target.Device;
+        // The acceptance changes what a planner of the same target says (the unreadable objects of the source), so it is part of the key.
+        var key = target.Plc + "\n" + target.Device + "\n" + acceptUnreadableSource;
         if (!_planners.TryGetValue(key, out var planner))
-            _planners[key] = planner = new TargetPlanner(snapshot, sourcePlc, target, family, versions, history);
+            _planners[key] = planner = new TargetPlanner(snapshot, sourcePlc, target, family, versions, history, acceptUnreadableSource);
         return planner;
     }
 

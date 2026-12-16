@@ -207,7 +207,7 @@ public partial class WindowFlowTests
         flow.ClickGridColumn("PLF-08A-PLC");
 
         Assert.Equal(WindowState.Grid, flow.State);
-        Assert.StartsWith("PLF-08A-PLC has 1 object that is not compiled, so Super Tia cannot read what changed on it.", flow.Error);
+        Assert.StartsWith("PLF-08A-PLC has 1 object that is not compiled, so Super Tia can no longer read what changed on it.", flow.Error);
     }
 
     [Fact]
@@ -290,8 +290,9 @@ public partial class WindowFlowTests
         flow.ClickGridColumn("PLF-02A-PLC");
 
         Assert.Equal(WindowState.Grid, flow.State);
-        Assert.Equal("PLF-02A-PLC has 1 object that is not compiled, so Super Tia cannot read what changed on it."
-            + " Compile that PLC in TIA Portal, then click Read the PLCs again.", flow.Error);
+        Assert.Equal("PLF-02A-PLC has 1 object that is not compiled, so Super Tia can no longer read what changed on it."
+            + " Compile the PLC — from Super Tia or in TIA Portal — and read the PLCs again; or use it anyway:"
+            + " the objects that cannot be read are left out of the copy.", flow.Error);
     }
 
     [Fact]
