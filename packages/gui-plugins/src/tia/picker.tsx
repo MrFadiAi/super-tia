@@ -104,10 +104,10 @@ export function Picker(props: {
   onCleanup(() => {
     alive = false
     reading?.abort()
+    // The device walks die with the dialog too: their answers land nowhere after this (the walk loop checks
+    // the reading controller it shares its checkpoints with), and they must not hold the worker any longer.
+    walks?.abort()
   })
-
-  // Closing the dialog ends the reading with it.
-  onCleanup(() => reading?.abort())
 
   const scan = async () => {
     reading?.abort()
@@ -421,7 +421,15 @@ export function Picker(props: {
           <ctx.ui.Button variant="ghost" onClick={() => void scan()} disabled={working()} busy={scanning()}>
             {ctx.t("picker.look")}
           </ctx.ui.Button>
-          <ctx.ui.Button variant="contrast" onClick={() => void take()} disabled={working() || !project() || project()?.pending === true} busy={busy() && !asking()}>
+          {/* While the devices are read, starting is still allowed when nothing is ticked: an unticked binding
+              works on every device of the project (the note above says so), so the walk must not hold the user.
+              Only ticks that a running walk may make stale hold the button. */}
+          <ctx.ui.Button
+            variant="contrast"
+            onClick={() => void take()}
+            disabled={working() || !project() || (project()?.pending === true && devices().length > 0)}
+            busy={busy() && !asking()}
+          >
             {props.sessionID ? ctx.t("picker.bind") : ctx.t("picker.start")}
           </ctx.ui.Button>
         </div>
