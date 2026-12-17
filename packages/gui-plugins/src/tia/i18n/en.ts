@@ -192,6 +192,7 @@ export default {
   "rollout.settings.save": "Save and read the PLCs",
   "rollout.settings.saveChange": "Save",
   "rollout.settings.change.help": "Tick what the copy never writes on any PLC of the group.",
+  "rollout.settings.change.protected": "Never written in {{group}} today: {{names}}",
   "rollout.settings.change.inherited": "These rules come from another project folder ({{file}}). Saving writes this project's own settings file, so the other project's rules no longer reach it.",
   "rollout.settings.change.noReading": "Read the PLCs once to tick objects here; the objects on offer come from the last reading.",
   "rollout.settings.ownValues.help": "What is ticked is never copied to another PLC.",

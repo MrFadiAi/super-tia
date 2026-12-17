@@ -1227,6 +1227,15 @@ function Settings(props: {
         </Show>
         <Show when={change()}>
           <span class="tia-small tia-muted">{ctx.t("rollout.settings.change.help")}</span>
+          <For each={groups()}>
+            {(group) => (
+              <Show when={group.protected.length > 0}>
+                <span class="tia-small">
+                  {ctx.t("rollout.settings.change.protected", { group: groupName(group.group), names: group.protected.join(", ") })}
+                </span>
+              </Show>
+            )}
+          </For>
           <Show when={props.screen()?.settingsInUseFrom}>
             <p class="tia-small tia-muted" role="status">
               {ctx.t("rollout.settings.change.inherited", { file: props.screen()?.settingsInUseFrom ?? "" })}
