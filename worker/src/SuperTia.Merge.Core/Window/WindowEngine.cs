@@ -81,7 +81,7 @@ public interface IWindowEngine
     /// groups (every PLC as one group when no group matches) to the snapshot folder. Never writes the project.
     /// </summary>
     ProjectReading ReadAll(string projectPath, IReadOnlyList<FamilyConfig> families, string snapshotDir,
-        Snapshot? baseline, string readingsFolder, Action<SnapshotProgress> progress);
+        Snapshot? baseline, string readingsFolder, Action<SnapshotProgress> progress, string? siblingsRoot = null);
 
     /// <summary>Connects, reads whether the project has unsaved changes, disconnects.</summary>
     bool HasUnsavedChanges(string projectPath);

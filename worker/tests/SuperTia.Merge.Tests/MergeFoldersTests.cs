@@ -126,6 +126,54 @@ public class MergeFoldersTests
         Assert.Equal(MergeFolders.SettingsFile(@"D:\Projects\PACKER.ap18"), folders.SettingsFile);
         Assert.Equal("state", folders.StateDir);
     }
+    [Fact]
+    public void A_project_uses_its_own_folders_settings_first()
+    {
+        using var root = new Root();
+        var hig = @"D:\Projects\HIG\Plant.ap18";
+        var bio = @"D:\Other\BIO\Plant.ap18";
+        var own = MergeFolders.SettingsFile(hig);
+        Directory.CreateDirectory(Path.GetDirectoryName(own)!);
+        MergeFolders.NewConfig(hig, 18).Save(own);
+        var bioFile = MergeFolders.SettingsFile(bio);
+        Directory.CreateDirectory(Path.GetDirectoryName(bioFile)!);
+        MergeFolders.NewConfig(bio, 18).Save(bioFile);
+
+        Assert.Equal(own, MergeFolders.SettingsFileOfProject(hig));
+        Assert.Equal(bioFile, MergeFolders.SettingsFileOfProject(bio));
+    }
+
+    [Fact]
+    public void A_fresh_dated_copy_runs_on_the_newest_siblings_settings()
+    {
+        using var root = new Root();
+        // Two dated copies in the same parent folder; the fresh one has no settings of its own. A sister
+        // project with the same file name in another parent folder must not win over the same-project sibling.
+        var old = @"D:\Projects\Plant 2026-12-16\Plant.ap18";
+        var fresh = @"D:\Projects\Plant 2026-12-17\Plant.ap18";
+        var oldFile = MergeFolders.SettingsFile(old);
+        Directory.CreateDirectory(Path.GetDirectoryName(oldFile)!);
+        MergeFolders.NewConfig(old, 18).Save(oldFile);
+        var sister = @"D:\Elsewhere\Plant 2026-12-16\Plant.ap18";
+        var sisterFile = MergeFolders.SettingsFile(sister);
+        Directory.CreateDirectory(Path.GetDirectoryName(sisterFile)!);
+        MergeFolders.NewConfig(sister, 18).Save(sisterFile);
+
+        Assert.Equal(oldFile, MergeFolders.SettingsFileOfProject(fresh));
+    }
+
+    [Fact]
+    public void A_project_with_no_settings_of_its_own_falls_back_to_the_file_name_rule()
+    {
+        using var root = new Root();
+        var bio = @"D:\Projects\BIO\Plant.ap18";
+        var bioFile = MergeFolders.SettingsFile(bio);
+        Directory.CreateDirectory(Path.GetDirectoryName(bioFile)!);
+        MergeFolders.NewConfig(bio, 18).Save(bioFile);
+        var hig = @"D:\Elsewhere\HIG\Plant.ap18";
+
+        Assert.Equal(bioFile, MergeFolders.SettingsFileOfProject(hig));
+    }
 }
 
 public class MergeArgsTests
@@ -216,4 +264,5 @@ public class MergeActionsTests
             Assert.True(router.TryGetHandler(action.Name, out _), action.Name + " has no handler");
         Assert.False(router.TryGetHandler("cli.list", out _));
     }
+
 }

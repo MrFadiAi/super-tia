@@ -66,8 +66,8 @@ public sealed class MergeEngineRecorder : IWindowEngine, IHmiEngine
 
     public IReadOnlyList<PlcInfo> ListPlcs(string projectPath) => Record(() => _window!.ListPlcs(projectPath));
 
-    public ProjectReading ReadAll(string projectPath, IReadOnlyList<FamilyConfig> families, string snapshotDir, Snapshot? baseline, string readingsFolder, Action<SnapshotProgress> progress) =>
-        Record(() => _window!.ReadAll(projectPath, families, snapshotDir, baseline, readingsFolder, progress));
+    public ProjectReading ReadAll(string projectPath, IReadOnlyList<FamilyConfig> families, string snapshotDir, Snapshot? baseline, string readingsFolder, Action<SnapshotProgress> progress, string? siblingsRoot = null) =>
+        Record(() => _window!.ReadAll(projectPath, families, snapshotDir, baseline, readingsFolder, progress, siblingsRoot));
 
     public bool HasUnsavedChanges(string projectPath) => Record(() => _window!.HasUnsavedChanges(projectPath));
 

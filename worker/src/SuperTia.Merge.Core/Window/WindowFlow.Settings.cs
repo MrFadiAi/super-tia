@@ -310,7 +310,11 @@ public sealed partial class WindowFlow
     public void SaveSettings()
     {
         if (!Editing(SettingsMode.Change) || HasProblem()) return;
-        if (!WriteDraft(Config.ConfigFilePath, Config, keepReading: false))
+        // The project's own folder file, never the inherited file another project shares: two projects with
+        // the same file name would otherwise overwrite each other's rules. WriteDraft takes the written file,
+        // so the rules of the project live in its own folder from the first save on.
+        var target = FoldersForProject?.Invoke(Project!.ProjectPath)?.SettingsFile ?? Config.ConfigFilePath;
+        if (!WriteDraft(target, Config, keepReading: false))
         {
             Touch();
             return;
@@ -329,8 +333,7 @@ public sealed partial class WindowFlow
     /// with settings the file in use. Null when no project is open.
     /// </summary>
     public string? SettingsFileToWrite => !ProjectOpen ? null
-        : SettingsNeeded ? FoldersForProject?.Invoke(Project!.ProjectPath)?.SettingsFile ?? SettingsFiles.ForProject(SettingsFolder, Project!.ProjectName)
-        : Config.ConfigFilePath;
+        : FoldersForProject?.Invoke(Project!.ProjectPath)?.SettingsFile ?? SettingsFiles.ForProject(SettingsFolder, Project!.ProjectName);
 
     /// <summary>
     /// True when the file a new project gets exists already. It was made in another way and is not the settings of

@@ -40,7 +40,7 @@ public sealed class MergeService
         _hmiRefusals = new MergeEngineRecorder(new TiaHmiEngine(Log));
         _window = new WindowFlow(_windowRefusals, config, MergeFolders.BootstrapStateDir, () => new PlanStore(StateDir()).NewPlanId(), Log)
         {
-            FindSettingsFile = MergeFolders.SettingsFileOfProjectFileName,
+            FindSettingsFile = MergeFolders.SettingsFileOfProject,
             FoldersForProject = MergeFolders.FoldersFor,
             SettingsFolder = MergeFolders.Root,
             // Whether TIA Portal's allow list has exactly the program that runs (the stable starter): decides the wait hint.
@@ -49,7 +49,8 @@ public sealed class MergeService
         _hmi = new HmiFlow(_hmiRefusals, config, MergeFolders.BootstrapStateDir, () => new HmiPlanStore(StateDir()).NewPlanId(), Log)
         {
             TrustedByPortal = _window.TrustedByPortal,
-            FindSettingsFile = MergeFolders.SettingsFileOfProjectFileName,
+            FindSettingsFile = MergeFolders.SettingsFileOfProject,
+            FoldersForProject = MergeFolders.FoldersFor,
         };
         _router = new MergeRouter(_jobs, _engine, () => _window.Project?.ProjectPath);
         WindowActions.Register(_router, () => _window, () => StateDir(), _windowRefusals);

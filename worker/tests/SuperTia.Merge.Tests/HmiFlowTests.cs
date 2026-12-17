@@ -193,7 +193,7 @@ public class HmiFlowTests
             },
         }, new TiaMergeConfig(), Path.Combine(dir.Path, "state"), () => "20261204-100002")
         {
-            FindSettingsFile = name => name == "Test.ap18" ? file : null,
+            FindSettingsFile = path => SuperTia.Merge.Model.BaselineReuse.SameProject(path, Project) ? file : null,
             Pause = () => { },
         };
         flow.Search();

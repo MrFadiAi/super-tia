@@ -1,4 +1,5 @@
 using SuperTia.Merge.Config;
+using SuperTia.Merge.Service;
 using SuperTia.Merge.Model;
 using SuperTia.Merge.Planning;
 using SuperTia.Merge.Window;
@@ -123,7 +124,8 @@ public class WindowFlowSettingsTests
         Assert.Equal(new[] { "PLF-08A-PLC", "PLF-08B-PLC" }, flow.Groups[0].Plcs);
         Assert.Equal(new[] { "PLF-01A-PLC", "PLF-02A-PLC", "PLF-02B-PLC" }, flow.Ungrouped);
         Assert.True(flow.IsProtected(0, "DB_SETTINGS"));
-        Assert.Equal(Path.Combine(rig.SettingsFolder, "tiamerge.json"), flow.SettingsFileToWrite);
+        // The screen names the file a save writes: the project's own file, also when the rules in use came from another folder.
+        Assert.Equal(rig.FileOfTheProject, flow.SettingsFileToWrite);
         Assert.False(flow.SettingsFileExists);
     }
 
@@ -457,7 +459,7 @@ public class WindowFlowSettingsTests
         SettingsOfTheProject().Save(rig.FileOfTheProject);
         var flow = rig.Flow;
         Assert.True(flow.SettingsNeeded);
-        flow.FindSettingsFile = name => name == "Test.ap18" ? rig.FileOfTheProject : null;
+        flow.FindSettingsFile = path => SuperTia.Merge.Model.BaselineReuse.SameProject(path, Project) ? rig.FileOfTheProject : null;
 
         flow.Search();
 

@@ -115,13 +115,39 @@ public static class Inventory
                 blockGroups.Push(new KeyValuePair<string, PlcBlockGroup>(Join(group.Key, child.Name), child));
             foreach (var block in group.Value.Blocks)
             {
-                var knowHow = block.IsKnowHowProtected;
-                var modified = "";
-                try { modified = block.ModifiedDate.ToString("yyyy-MM-dd HH:mm:ss"); }
-                catch (EngineeringException) { }
-                result.Add(new ObjectHandle(ObjectKind.Block, BlockTypeName(block), block.ProgrammingLanguage.ToString(),
-                    block.Number, group.Key, block.Name, modified,
-                    exportable: block.IsConsistent && !knowHow,
+                // One GetAttributes call per object replaces six attribute round trips; the per-property reads
+                // below run only when the batch is refused or incomplete, so the worst case is as slow as before.
+                var name = ""; var number = 0; var language = ""; var consistent = false; var knowHow = false;
+                var modified = ""; var batched = false;
+                try
+                {
+                    var attrs = block.GetAttributes(BlockAttributes);
+                    name = Text(attrs[0]);
+                    number = Convert.ToInt32(attrs[1]);
+                    language = Text(attrs[2]);
+                    consistent = Convert.ToBoolean(attrs[3]);
+                    knowHow = Convert.ToBoolean(attrs[4]);
+                    modified = DateText(attrs[5]);
+                    batched = true;
+                }
+                catch (Exception ex) when (ex is EngineeringException || ex is KeyNotFoundException
+                    || ex is InvalidCastException || ex is FormatException
+                    || ex is IndexOutOfRangeException || ex is ArgumentOutOfRangeException)
+                {
+                    batched = false;
+                }
+                if (!batched)
+                {
+                    name = block.Name;
+                    number = block.Number;
+                    language = block.ProgrammingLanguage.ToString();
+                    consistent = block.IsConsistent;
+                    knowHow = block.IsKnowHowProtected;
+                    try { modified = block.ModifiedDate.ToString("yyyy-MM-dd HH:mm:ss"); }
+                    catch (EngineeringException) { }
+                }
+                result.Add(new ObjectHandle(ObjectKind.Block, BlockTypeName(block), language, number, group.Key, name, modified,
+                    exportable: consistent && !knowHow,
                     status: knowHow ? ExportStatus.Unsupported : ExportStatus.Inconsistent,
                     reason: knowHow ? "know-how protected" : "inconsistent (not compiled)",
                     export: file => TiaExport.Export(block, file)));
@@ -137,9 +163,31 @@ public static class Inventory
                 typeGroups.Push(new KeyValuePair<string, PlcTypeGroup>(Join(group.Key, child.Name), child));
             foreach (var plcType in group.Value.Types)
             {
-                var knowHow = plcType.IsKnowHowProtected;
-                result.Add(new ObjectHandle(ObjectKind.Type, "", "", 0, group.Key, plcType.Name, AttributeDate(plcType, "ModifiedDate"),
-                    exportable: plcType.IsConsistent && !knowHow,
+                var name = ""; var consistent = false; var knowHow = false; var modified = ""; var batched = false;
+                try
+                {
+                    var attrs = plcType.GetAttributes(TypeAttributes);
+                    name = Text(attrs[0]);
+                    consistent = Convert.ToBoolean(attrs[1]);
+                    knowHow = Convert.ToBoolean(attrs[2]);
+                    modified = DateText(attrs[3]);
+                    batched = true;
+                }
+                catch (Exception ex) when (ex is EngineeringException || ex is KeyNotFoundException
+                    || ex is InvalidCastException || ex is FormatException
+                    || ex is IndexOutOfRangeException || ex is ArgumentOutOfRangeException)
+                {
+                    batched = false;
+                }
+                if (!batched)
+                {
+                    name = plcType.Name;
+                    consistent = plcType.IsConsistent;
+                    knowHow = plcType.IsKnowHowProtected;
+                    modified = AttributeDate(plcType, "ModifiedDate");
+                }
+                result.Add(new ObjectHandle(ObjectKind.Type, "", "", 0, group.Key, name, modified,
+                    exportable: consistent && !knowHow,
                     status: knowHow ? ExportStatus.Unsupported : ExportStatus.Inconsistent,
                     reason: knowHow ? "know-how protected" : "inconsistent (not compiled)",
                     export: file => TiaExport.Export(plcType, file)));
@@ -154,11 +202,53 @@ public static class Inventory
             foreach (var child in group.Value.Groups)
                 tableGroups.Push(new KeyValuePair<string, PlcTagTableGroup>(Join(group.Key, child.Name), child));
             foreach (var table in group.Value.TagTables)
-                result.Add(new ObjectHandle(ObjectKind.TagTable, "", "", 0, group.Key, table.Name, AttributeDate(table, "ModifiedTimeStamp"),
+            {
+                var name = ""; var modified = ""; var batched = false;
+                try
+                {
+                    var attrs = table.GetAttributes(TableAttributes);
+                    name = Text(attrs[0]);
+                    modified = DateText(attrs[1]);
+                    batched = true;
+                }
+                catch (Exception ex) when (ex is EngineeringException || ex is KeyNotFoundException
+                    || ex is InvalidCastException || ex is FormatException
+                    || ex is IndexOutOfRangeException || ex is ArgumentOutOfRangeException)
+                {
+                    batched = false;
+                }
+                if (!batched)
+                {
+                    name = table.Name;
+                    modified = AttributeDate(table, "ModifiedTimeStamp");
+                }
+                result.Add(new ObjectHandle(ObjectKind.TagTable, "", "", 0, group.Key, name, modified,
                     exportable: true, status: ExportStatus.Failed, reason: "",
                     export: file => TiaExport.Export(table, file)));
+            }
         }
         return result;
+    }
+
+    /// <summary>The attribute names ListObjects reads of one block, one type, one tag table: one TIA round trip each.</summary>
+    private static readonly string[] BlockAttributes = { "Name", "Number", "ProgrammingLanguage", "IsConsistent", "IsKnowHowProtected", "ModifiedDate" };
+    private static readonly string[] TypeAttributes = { "Name", "IsConsistent", "IsKnowHowProtected", "ModifiedDate" };
+    private static readonly string[] TableAttributes = { "Name", "ModifiedTimeStamp" };
+
+    /// <summary>The attribute value as text; empty when it is missing or unreadable.</summary>
+    private static string Text(object? value)
+    {
+        if (value is null) return "";
+        try { return Convert.ToString(value) ?? ""; }
+        catch (Exception ex) when (ex is InvalidCastException || ex is FormatException) { return ""; }
+    }
+
+    /// <summary>The formatted date of one batched attribute value; empty when it is missing or unreadable.</summary>
+    private static string DateText(object? value)
+    {
+        if (value is null) return "";
+        try { return Convert.ToDateTime(value).ToString("yyyy-MM-dd HH:mm:ss"); }
+        catch (Exception ex) when (ex is InvalidCastException || ex is FormatException) { return ""; }
     }
 
     /// <summary>

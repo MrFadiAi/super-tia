@@ -1,4 +1,5 @@
 using SuperTia.Merge.Config;
+using SuperTia.Merge.Service;
 using SuperTia.Merge.Model;
 using SuperTia.Merge.Planning;
 
@@ -166,6 +167,23 @@ public sealed partial class WindowFlow
     /// <summary>True when the settings do not belong to the open project: another project file name.</summary>
     public bool SettingsNeeded => Project != null && Project.HasProject
         && (SettingsProjectName.Length == 0 || !string.Equals(SettingsProjectName, Project.ProjectName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The settings file in use when it is not the project's own folder file: the rules of another project
+    /// folder (the same file name in a sister project) are running this project. Empty when the file in use is
+    /// the project's own, when no settings are in use, or when the settings name another file name (the setup
+    /// flow is the answer there). The settings screen shows it, and a save in Change mode writes the project's
+    /// own file, after which the other project's rules no longer reach this one.
+    /// </summary>
+    public string SettingsInUseFrom
+    {
+        get
+        {
+            if (!ProjectOpen || SettingsNeeded || Config.ConfigFilePath.Length == 0) return "";
+            var own = FoldersForProject?.Invoke(Project!.ProjectPath)?.SettingsFile;
+            return own != null && PathUtil.SamePath(Config.ConfigFilePath, own) ? "" : Config.ConfigFilePath;
+        }
+    }
 
     public bool ProjectOpen => Project != null && Project.HasProject;
 
@@ -339,12 +357,14 @@ public sealed partial class WindowFlow
 
     /// <summary>
     /// Makes another settings file the one in use, with its state folder: what was read and planned belongs to the
-    /// settings of before and is dropped.
+    /// settings of before and is dropped. A state folder given here wins: a project that runs on the settings of
+    /// another folder keeps its readings, plans, backups and window rules in its own folder, so a dated copy and
+    /// its sister never write into each other's state.
     /// </summary>
-    private void TakeSettings(TiaMergeConfig config)
+    private void TakeSettings(TiaMergeConfig config, string? stateDir = null)
     {
         Config = config;
-        if (!KeepStateFolder) _store = new PlanStore(config.ResolveStateDir());
+        if (!KeepStateFolder) _store = new PlanStore(stateDir ?? config.ResolveStateDir());
         _settings = WindowSettings.Load(_store.StateDir);
         _known = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         // Nothing of an earlier reading stays: also not the "read from TIA Portal at" of the header.
@@ -360,18 +380,16 @@ public sealed partial class WindowFlow
     }
 
     /// <summary>
-    /// The settings in use are for another project than the one that is open: when there is a settings file for the
-    /// open project (set up or chosen before), that one is taken. Settings belong to a project by its file name, so
-    /// a dated copy of a project shares them.
+    /// Takes the settings file the lookup names for the open project (its own folder's file when there is one, a
+    /// dated copy's settings next, then the file-name rule), when it is not the file in use already.
     /// </summary>
     private void TakeSettingsOf(OpenProject? project)
     {
         if (project == null || FindSettingsFile == null) return;
-        if (string.Equals(Path.GetFileName(Config.ProjectPath ?? ""), Path.GetFileName(project.ProjectPath), StringComparison.OrdinalIgnoreCase)) return;
         string? file;
         try
         {
-            file = FindSettingsFile(project.ProjectName);
+            file = FindSettingsFile(project.ProjectPath);
         }
         catch (Exception ex)
         {
@@ -381,7 +399,12 @@ public sealed partial class WindowFlow
         if (file == null || (Config.ConfigFilePath.Length > 0 && PathUtil.SamePath(file, Config.ConfigFilePath))) return;
         try
         {
-            TakeSettings(TiaMergeConfig.Load(file));
+            // The rules follow the settings file; the state does not: a project on borrowed settings keeps its
+            // readings, plans and window rules in its own folder, so the lending project's state is untouched.
+            var own = FoldersForProject?.Invoke(project.ProjectPath);
+            TakeSettings(TiaMergeConfig.Load(file), own != null && !PathUtil.SamePath(file, own.SettingsFile)
+                ? Path.Combine(MergeFolders.ProjectFolder(project.ProjectPath), MergeFolders.StateDirName)
+                : null);
             Log("Settings file of this project taken: " + file);
         }
         catch (Exception ex) when (ex is ConfigException || ex is IOException || ex is UnauthorizedAccessException)
@@ -516,14 +539,14 @@ public sealed partial class WindowFlow
     {
         var project = Project!;
         var dir = Path.Combine(_store.StateDir, "snapshots", DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
-        var baseline = ReadEverything ? null : BaselineReuse.NewestSnapshot(_store.StateDir, project.ProjectPath, dir);
+        var baseline = ReadEverything ? null : BaselineReuse.NewestSnapshot(_store.StateDir, project.ProjectPath, dir, MergeFolders.Root);
         var reading = _engine.ReadAll(project.ProjectPath, FamiliesToRead, dir, baseline, Path.Combine(_store.StateDir, "snapshots"), p =>
         {
             // The new dictionary replaces the old one; the old one is never changed, so the window thread can keep reading it.
             if (p.PlcIndex > 0) _readNames = new Dictionary<int, string>(_readNames) { [p.PlcIndex] = p.Plc };
             Reading = new SnapshotProgress { Plc = p.Plc, Done = p.Done, Total = p.Total, PlcIndex = p.PlcIndex, Plcs = p.Plcs };
             Touch();
-        });
+        }, MergeFolders.Root);
         Reading = null;
         _snapshot = reading.Snapshot;
         _known = _snapshot.Plcs.GroupBy(p => p.Family, StringComparer.OrdinalIgnoreCase)

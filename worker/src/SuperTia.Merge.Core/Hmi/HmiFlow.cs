@@ -1,5 +1,6 @@
 using SuperTia.Merge.Config;
 using SuperTia.Merge.Window;
+using SuperTia.Merge.Service;
 
 namespace SuperTia.Merge.Hmi;
 
@@ -86,6 +87,10 @@ public sealed partial class HmiFlow
     /// <see cref="TakeSettingsOf"/>), so a project that was set up before works without naming the file again.
     /// </summary>
     public Func<string, string?>? FindSettingsFile { get; set; }
+
+    /// <summary>The folders (settings file, state dir name) of a project path, as MergeFolders.FoldersFor gives them.
+    /// Answers whether the settings in use are the project's own and where its own state folder lies.</summary>
+    public Func<string, ProjectFolders>? FoldersForProject { get; set; }
 
     /// <summary>
     /// A hint for when TIA Portal does not answer, after 15 seconds without a first result (see <see cref="Waiting.Hint"/>).
@@ -265,7 +270,7 @@ public sealed partial class HmiFlow
         string? file;
         try
         {
-            file = FindSettingsFile(project.ProjectName);
+            file = FindSettingsFile(project.ProjectPath);
         }
         catch (Exception ex)
         {
@@ -275,7 +280,12 @@ public sealed partial class HmiFlow
         if (file == null || (Config.ConfigFilePath.Length > 0 && PathUtil.SamePath(file, Config.ConfigFilePath))) return;
         try
         {
-            UseSettings(TiaMergeConfig.Load(file));
+            // The rules follow the settings file; the state stays in the project's own folder when the rules
+            // are borrowed, so the lending project's window rules and readings are untouched.
+            var own = FoldersForProject?.Invoke(project.ProjectPath);
+            UseSettings(TiaMergeConfig.Load(file), own != null && !PathUtil.SamePath(file, own.SettingsFile)
+                ? Path.Combine(MergeFolders.ProjectFolder(project.ProjectPath), MergeFolders.StateDirName)
+                : null);
             Log("Settings file of this project taken: " + file);
         }
         catch (Exception ex) when (ex is ConfigException || ex is IOException || ex is UnauthorizedAccessException)
@@ -288,12 +298,12 @@ public sealed partial class HmiFlow
     /// names no project is ignored when real settings are held: the service's sync (MergeService.SyncHmi) hands
     /// the bootstrap settings over before every hmi action, and that must not wipe the settings the flow found
     /// for its project through <see cref="TakeSettingsOf"/>.</summary>
-    public void UseSettings(TiaMergeConfig config)
+    public void UseSettings(TiaMergeConfig config, string? stateDir = null)
     {
         if (IsBusy) return;
         if (config.ProjectPath.Length == 0 && Config.ProjectPath.Length > 0) return;
         Config = config;
-        _stateDir = config.ResolveStateDir();
+        _stateDir = stateDir ?? config.ResolveStateDir();
         Store = new HmiPlanStore(_stateDir);
         _settings = WindowSettings.Load(_stateDir);
         _reading = null;

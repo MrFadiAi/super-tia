@@ -22,7 +22,7 @@ public static class BaselineReuse
     public static Dictionary<string, ManifestEntry>? Index(Snapshot? baseline, string projectPath)
     {
         if (baseline is null) return null;
-        if (!string.Equals(baseline.ProjectPath, projectPath, StringComparison.OrdinalIgnoreCase)) return null;
+        if (!SameProject(baseline.ProjectPath, projectPath)) return null;
         if (!string.Equals(baseline.ToolVersion, Tool.Version, StringComparison.Ordinal)) return null;
         var index = new Dictionary<string, ManifestEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in baseline.Entries)
@@ -58,9 +58,9 @@ public static class BaselineReuse
     /// program: objects are only taken over from this version (see <see cref="Index"/>), but any version can
     /// prove what a block looks like that TIA Portal exported without its attribute lines.
     /// </summary>
-    public static Snapshot? NewestSnapshot(string stateDir, string projectPath, string excludeDir)
+    public static Snapshot? NewestSnapshot(string stateDir, string projectPath, string excludeDir, string? siblingsRoot = null)
     {
-        foreach (var dir in Folders(Path.Combine(stateDir, "snapshots"), projectPath, excludeDir))
+        foreach (var dir in Folders(Path.Combine(stateDir, "snapshots"), projectPath, excludeDir, siblingsRoot))
         {
             try { return Snapshot.Load(dir); }
             catch (Exception ex) when (IsUnreadable(ex)) { }
@@ -72,9 +72,9 @@ public static class BaselineReuse
     /// The earlier readings of the project in the folder of readings, the newest first. Each one is loaded only
     /// when the caller takes it, so a reading that needs no proof from an earlier reading loads none.
     /// </summary>
-    public static IEnumerable<Snapshot> EarlierSnapshots(string readingsDir, string projectPath, string excludeDir)
+    public static IEnumerable<Snapshot> EarlierSnapshots(string readingsDir, string projectPath, string excludeDir, string? siblingsRoot = null)
     {
-        foreach (var dir in Folders(readingsDir, projectPath, excludeDir))
+        foreach (var dir in Folders(readingsDir, projectPath, excludeDir, siblingsRoot))
         {
             Snapshot snapshot;
             try { snapshot = Snapshot.Load(dir); }
@@ -83,29 +83,52 @@ public static class BaselineReuse
         }
     }
 
-    /// <summary>The folders of the readings of the project, the newest first; a folder that cannot be read is left out.</summary>
-    private static IReadOnlyList<string> Folders(string readingsDir, string projectPath, string excludeDir)
+    /// <summary>The folders of the readings of the project, the newest first; a folder that cannot be read is left out.
+    /// Sibling readings (dated copies of the same project, under siblingsRoot) count as the project's own readings:
+    /// the newest sibling reading can serve as the baseline of a fresh dated copy.</summary>
+    private static IReadOnlyList<string> Folders(string readingsDir, string projectPath, string excludeDir, string? siblingsRoot)
     {
-        if (!Directory.Exists(readingsDir)) return Array.Empty<string>();
+        var found = new List<KeyValuePair<string, string>>();
+        Collect(found, readingsDir, projectPath, excludeDir);
+        if (siblingsRoot != null)
+        {
+            foreach (var projectFolder in SafeDirectories(siblingsRoot))
+            {
+                var state = Path.Combine(projectFolder, "state", "snapshots");
+                if (Directory.Exists(state)) Collect(found, state, projectPath, excludeDir);
+            }
+        }
+        return found.OrderByDescending(c => c.Key, StringComparer.Ordinal).Select(c => c.Value).ToList();
+    }
+
+    /// <summary>Collects the readable snapshot folders of the project under one directory.</summary>
+    private static void Collect(IList<KeyValuePair<string, string>> found, string dir, string projectPath, string excludeDir)
+    {
+        if (!Directory.Exists(dir)) return;
         string excluded;
         try { excluded = Path.GetFullPath(excludeDir); }
-        catch (Exception ex) when (IsUnreadable(ex)) { return Array.Empty<string>(); }
+        catch (Exception ex) when (IsUnreadable(ex)) { return; }
         string[] folders;
-        try { folders = Directory.GetDirectories(readingsDir); }
-        catch (Exception ex) when (IsUnreadable(ex)) { return Array.Empty<string>(); }
-        var candidates = new List<KeyValuePair<string, string>>();
-        foreach (var dir in folders)
+        try { folders = Directory.GetDirectories(dir); }
+        catch (Exception ex) when (IsUnreadable(ex)) { return; }
+        foreach (var sub in folders)
         {
             try
             {
-                if (string.Equals(Path.GetFullPath(dir), excluded, StringComparison.OrdinalIgnoreCase)) continue;
-                var info = Snapshot.ReadInfo(dir);
-                if (string.Equals(info.ProjectPath, projectPath, StringComparison.OrdinalIgnoreCase))
-                    candidates.Add(new KeyValuePair<string, string>(info.CreatedUtc + "|" + Path.GetFileName(dir), dir));
+                if (string.Equals(Path.GetFullPath(sub), excluded, StringComparison.OrdinalIgnoreCase)) continue;
+                var info = Snapshot.ReadInfo(sub);
+                if (SameProject(info.ProjectPath, projectPath))
+                    found.Add(new KeyValuePair<string, string>(info.CreatedUtc + "|" + Path.GetFileName(sub), sub));
             }
             catch (Exception ex) when (IsUnreadable(ex)) { }
         }
-        return candidates.OrderByDescending(c => c.Key, StringComparer.Ordinal).Select(c => c.Value).ToList();
+    }
+
+    /// <summary>The direct subdirectories of a folder; empty when the folder cannot be read.</summary>
+    private static IEnumerable<string> SafeDirectories(string dir)
+    {
+        try { return Directory.GetDirectories(dir); }
+        catch (Exception ex) when (IsUnreadable(ex)) { return Array.Empty<string>(); }
     }
 
     /// <summary>How many of the newest readings of the project are looked at for one that has every PLC of the new reading.</summary>
@@ -118,10 +141,10 @@ public static class BaselineReuse
     /// When none of the newest readings has them all, the newest reading stays the one. Nothing is looked at when
     /// there is no newest reading (nothing is taken over then).
     /// </summary>
-    public static Snapshot? Covering(Snapshot? newest, string readingsDir, string projectPath, string excludeDir, IReadOnlyCollection<string> plcs)
+    public static Snapshot? Covering(Snapshot? newest, string readingsDir, string projectPath, string excludeDir, IReadOnlyCollection<string> plcs, string? siblingsRoot = null)
     {
         if (newest == null || Has(newest.Plcs.Select(p => p.Plc), plcs)) return newest;
-        foreach (var dir in Folders(readingsDir, projectPath, excludeDir).Take(NewestLookedAt))
+        foreach (var dir in Folders(readingsDir, projectPath, excludeDir, siblingsRoot).Take(NewestLookedAt))
         {
             if (string.Equals(Path.GetFullPath(dir), newest.Dir, StringComparison.OrdinalIgnoreCase)) continue;
             IReadOnlyList<string> read;
@@ -136,6 +159,29 @@ public static class BaselineReuse
 
     private static bool Has(IEnumerable<string> read, IEnumerable<string> wanted) =>
         wanted.All(name => read.Any(seen => string.Equals(seen, name, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// Two project paths of the same project across dated copies: the same file name in the same folder, or in
+    /// the same family folder (the folder that holds the dated copies one level down). A sister project with
+    /// the same file name in another family folder is a different project, and so is any project whose path
+    /// cannot be resolved.
+    /// </summary>
+    public static bool SameProject(string? a, string? b)
+    {
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
+        string fa, fb;
+        try { fa = Path.GetFullPath(a); fb = Path.GetFullPath(b); }
+        catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException) { return false; }
+        if (!string.Equals(Path.GetFileName(fa), Path.GetFileName(fb), StringComparison.OrdinalIgnoreCase)) return false;
+        var pa = Path.GetDirectoryName(fa);
+        var pb = Path.GetDirectoryName(fb);
+        if (pa is null || pb is null) return false;
+        if (string.Equals(pa, pb, StringComparison.OrdinalIgnoreCase)) return true;
+        var ga = Path.GetDirectoryName(pa);
+        var gb = Path.GetDirectoryName(pb);
+        return ga != null && gb != null
+            && string.Equals(ga, gb, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string Key(ManifestEntry entry) => entry.Plc + "\u0001" + entry.Kind + "\u0001" + entry.GroupPath + "\u0001" + entry.Name;
 

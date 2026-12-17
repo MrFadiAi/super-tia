@@ -514,15 +514,26 @@ public sealed partial class WindowFlow
             // A demo keeps its state folder and writes no settings file: the one it was given can be that of a real project.
             if (Config.ConfigFilePath.Length > 0 && !KeepStateFolder)
             {
-                // The file is read again first, so that a change made in the meantime is not overwritten.
+                // The file is read again first, so that a change made in the meantime is not overwritten. The
+                // rules go into the project's own folder file: a project that runs on the settings of another
+                // folder (the same file name in a sister project) gets its own file with the first protected
+                // object, keeps its state in its own folder, and stops inheriting the other's rules.
+                var target = FoldersForProject?.Invoke(Project!.ProjectPath)?.SettingsFile ?? Config.ConfigFilePath;
                 var config = TiaMergeConfig.Load(Config.ConfigFilePath);
                 var family = config.GetFamily(_family.Name);
                 if (family == null) config.Families.Add(family = _family);
                 if (!family.Protected.Contains(objectName)) family.Protected.Add(objectName);
-                config.Save(Config.ConfigFilePath);
+                config.ProjectPath = Project!.ProjectPath;
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);
+                config.Save(target);
+                config.ConfigFilePath = Path.GetFullPath(target);
                 Config = config;
+                // The state moves to the project's own folder without dropping the reading: the window rules
+                // reload from there, so the next save writes this project's rules, not the lender's.
                 _store = new PlanStore(config.ResolveStateDir());
+                _settings = WindowSettings.Load(_store.StateDir);
                 _family = family;
+                _history = new JournalImportHistory(_store.BackupsDir);
             }
             else
             {

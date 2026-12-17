@@ -38,6 +38,7 @@ public static class WindowScreens
             ("project", flow.Project), ("projects", flow.Projects), ("projectChoices", flow.ProjectChoices),
             ("projectOpen", flow.ProjectOpen), ("projectModified", flow.ProjectModified),
             ("settingsNeeded", flow.SettingsNeeded), ("settingsProjectName", flow.SettingsProjectName),
+            ("settingsInUseFrom", flow.SettingsInUseFrom),
             ("settingsText", flow.SettingsText), ("settingsFile", flow.Config.ConfigFilePath),
             ("stateDir", stateDir ?? (flow.Config.ConfigFilePath.Length > 0 ? flow.Config.ResolveStateDir() : "")),
             ("families", flow.Config.Families.Select(f => MergeJson.Model(("name", f.Name), ("plcNamePattern", f.PlcNamePattern),
@@ -198,6 +199,7 @@ public static class WindowScreens
     private static void Settings(WindowFlow flow, Dictionary<string, object?> model)
     {
         model["settingsOpenedAs"] = flow.SettingsOpenedAs;
+        model["settingsInUseFrom"] = flow.SettingsInUseFrom;
         model["groups"] = flow.Groups.Select((g, index) => MergeJson.Model(("group", index), ("name", g.Name), ("plcs", g.Plcs),
             ("protected", g.Protected), ("originalName", g.OriginalName))).ToList();
         model["ungrouped"] = flow.Ungrouped;

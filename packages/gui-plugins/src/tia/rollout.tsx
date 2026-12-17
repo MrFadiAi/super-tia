@@ -88,6 +88,10 @@ type Screen = {
   waitHint?: string
   settingsNeeded?: boolean
   settingsText?: string
+  /** The settings file in use when it is not the project's own folder file: the rules of another project folder run this one. */
+  settingsInUseFrom?: string
+  /** True when a reading of the PLCs exists: the objects the settings can tick come from it. */
+  hasReading?: boolean
   /** True when the project has changes that are not saved in TIA Portal: the copy stays off until it is saved. */
   projectModified?: boolean
   /** The id of the job that runs now, named by every screen while one runs, so a closed panel can follow it again. */
@@ -544,6 +548,9 @@ export default function Rollout(props: { session: () => MountedSession }) {
             copy={(acceptIdentityRisk) => void write("merge_copy", "win.copy_confirmation", acceptIdentityRisk ? { acceptIdentityRisk: true } : {})}
             checkSaved={() => void start(() => read<Started>(call("merge_action", { action: "win.check_saved" })), "Reading")}
             readAgain={() => void start(() => read<Started>(call("merge_action", { action: "win.read_again" })), "Reading")}
+            keep={(name) => void step("win.always_keep", { object: name })}
+            leaveOut={(name) => void step("win.always_leave_out", { object: name })}
+            copyAgain={(name) => void step("win.copy_again_from_now_on", { object: name })}
             back={() => void step("win.back")}
           />
         </Match>
@@ -566,6 +573,7 @@ export default function Rollout(props: { session: () => MountedSession }) {
           <Settings
             screen={current}
             save={() => void start(() => read<Started>(call("merge_action", { action: "win.save_groups" })), "Reading")}
+            saveChange={() => void step("win.save_settings")}
             tick={(group, object, on) => void step("win.toggle_protected", { group, object, on })}
             saveOwn={() => void step("win.save_own_values")}
             skip={() => void step("win.skip_own_values")}
@@ -604,6 +612,14 @@ function Start(props: { screen: () => Screen | undefined; openSettings: () => vo
         </Show>
         <ctx.ui.Button variant="contrast" onClick={props.openSettings}>
           {ctx.t("rollout.start.settings")}
+        </ctx.ui.Button>
+      </Show>
+      <Show when={props.screen()?.settingsInUseFrom}>
+        <p class="tia-small tia-muted" role="status">
+          {ctx.t("rollout.start.inherited", { file: props.screen()?.settingsInUseFrom ?? "" })}
+        </p>
+        <ctx.ui.Button variant="ghost" onClick={props.openSettings}>
+          {ctx.t("rollout.start.settingsChange")}
         </ctx.ui.Button>
       </Show>
       <Show when={props.screen()?.readRefusal}>
@@ -768,11 +784,18 @@ function Review(props: {
   checkSaved: () => void
   /** Reads the PLCs again (win.read_again) and comes back to the review with the same PLC with the change. */
   readAgain: () => void
+  /** Puts the object on its group's never-written list (win.always_keep) and makes a new plan. */
+  keep: (name: string) => void
+  /** Leaves the object out of copies from the PLC with the change from now on (win.always_leave_out). */
+  leaveOut: (name: string) => void
+  /** Removes the leave-out rule: the object is ticked again (win.copy_again_from_now_on). */
+  copyAgain: (name: string) => void
   back: () => void
 }) {
   const ctx = usePlugin<typeof definition>()
   const [confirmRisk, setConfirmRisk] = createSignal(false)
   const objects = () => props.screen()?.objects ?? []
+  const protectedNames = () => props.screen()?.protectedNames ?? []
   const targets = () => props.screen()?.targetRows ?? []
   const count = () => props.screen()?.targetCount ?? 0
 
@@ -813,12 +836,13 @@ function Review(props: {
                 .join(" · ")
 
             return (
+              <div class="tia-row" style={{ "justify-content": "flex-start" }}>
               <button
                 type="button"
                 role="checkbox"
                 aria-checked={item.ticked}
                 class="tia-item"
-                style={{ "justify-content": "flex-start", "text-align": "left" }}
+                style={{ flex: 1, "justify-content": "flex-start", "text-align": "left" }}
                 onClick={() => props.object(item.name, !item.ticked)}
                 disabled={item.alwaysLeftOut}
               >
@@ -843,6 +867,22 @@ function Review(props: {
                   <span class="tia-badge" data-tone="danger">{ctx.t("rollout.review.identityRisk.badge")}</span>
                 </Show>
               </button>
+              <ctx.ui.Menu
+                trigger="button"
+                label={ctx.t("rollout.review.ruleMenu")}
+                items={[
+                  ...(!protectedNames().includes(item.name) && !item.alwaysLeftOut
+                    ? [{ label: ctx.t("rollout.review.keep"), onSelect: () => props.keep(item.name) }]
+                    : []),
+                  ...(!item.alwaysLeftOut
+                    ? [{ label: ctx.t("rollout.review.leaveOutAlways"), onSelect: () => props.leaveOut(item.name) }]
+                    : []),
+                  ...(item.alwaysLeftOut
+                    ? [{ label: ctx.t("rollout.review.copyAgain"), onSelect: () => props.copyAgain(item.name) }]
+                    : []),
+                ]}
+              />
+              </div>
             )
           }}
         </For>
@@ -1158,6 +1198,8 @@ function Grid(props: { screen: () => Screen | undefined; square: (row: number, p
 function Settings(props: {
   screen: () => Screen | undefined
   save: () => void
+  /** Saves the changed settings of a project that runs on settings already (win.save_settings). */
+  saveChange: () => void
   tick: (group: number, object: string, on: boolean) => void
   saveOwn: () => void
   skip: () => void
@@ -1171,6 +1213,7 @@ function Settings(props: {
 }) {
   const ctx = usePlugin<typeof definition>()
   const own = () => props.screen()?.settingsOpenedAs === "OwnValues"
+  const change = () => props.screen()?.settingsOpenedAs === "Change"
   const groups = () => props.screen()?.groups ?? []
   const ungrouped = () => props.screen()?.ungrouped ?? []
   const groupName = (number: number) => groups().find((item) => item.group === number)?.name ?? ctx.t("rollout.settings.group", { number: number + 1 })
@@ -1178,8 +1221,21 @@ function Settings(props: {
   return (
     <div class="tia-stack" data-testid="tia-rollout-settings">
       <h3 class="tia-title">{ctx.t("rollout.settings.title")}</h3>
-      <Show when={own()}>
-        <span class="tia-small tia-muted">{ctx.t("rollout.settings.ownValues.help")}</span>
+      <Show when={own() || change()}>
+        <Show when={own()}>
+          <span class="tia-small tia-muted">{ctx.t("rollout.settings.ownValues.help")}</span>
+        </Show>
+        <Show when={change()}>
+          <span class="tia-small tia-muted">{ctx.t("rollout.settings.change.help")}</span>
+          <Show when={props.screen()?.settingsInUseFrom}>
+            <p class="tia-small tia-muted" role="status">
+              {ctx.t("rollout.settings.change.inherited", { file: props.screen()?.settingsInUseFrom ?? "" })}
+            </p>
+          </Show>
+          <Show when={!props.screen()?.hasReading}>
+            <p class="tia-small tia-muted">{ctx.t("rollout.settings.change.noReading")}</p>
+          </Show>
+        </Show>
         <For each={props.screen()?.objectsToTick ?? []}>
           {(group) => (
             <Show when={(group.objects?.length ?? 0) > 0}>
@@ -1209,7 +1265,7 @@ function Settings(props: {
           )}
         </For>
       </Show>
-      <Show when={!own()}>
+      <Show when={!own() && !change()}>
         <span class="tia-small tia-muted">{ctx.t("rollout.settings.groups")}</span>
         <span class="tia-small tia-muted">{ctx.t("rollout.settings.edit")}</span>
         <For each={groups()}>
@@ -1249,9 +1305,18 @@ function Settings(props: {
         <Show
           when={own()}
           fallback={
-            <ctx.ui.Button variant="contrast" onClick={props.save} disabled={!!props.screen()?.settingsProblem}>
-              {ctx.t("rollout.settings.save")}
-            </ctx.ui.Button>
+            <Show
+              when={change()}
+              fallback={
+                <ctx.ui.Button variant="contrast" onClick={props.save} disabled={!!props.screen()?.settingsProblem}>
+                  {ctx.t("rollout.settings.save")}
+                </ctx.ui.Button>
+              }
+            >
+              <ctx.ui.Button variant="contrast" onClick={props.saveChange} disabled={!!props.screen()?.settingsProblem}>
+                {ctx.t("rollout.settings.saveChange")}
+              </ctx.ui.Button>
+            </Show>
           }
         >
           <ctx.ui.Button variant="ghost" onClick={props.skip}>

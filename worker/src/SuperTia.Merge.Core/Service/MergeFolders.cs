@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using SuperTia.Merge.Config;
+using SuperTia.Merge.Model;
 
 namespace SuperTia.Merge.Service;
 
@@ -73,6 +74,71 @@ public static class MergeFolders
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The settings file of a project, best match first: its own folder's settings.json when it exists and
+    /// names the project; else a dated copy's settings, a folder whose project path has the same parent folder
+    /// and file name (a fresh dated copy runs on the newest sibling's settings until it saves its own); else
+    /// another project folder's settings that names the same project file name. The last rule is the old
+    /// file-name rule, which cannot tell two different projects with the same file name apart — the settings
+    /// screen says when the rules in use come from another folder, and saving in the project writes its own
+    /// file, after which the other project's rules no longer reach it.
+    /// </summary>
+    public static string? SettingsFileOfProject(string? projectPath)
+    {
+        var own = SettingsFile(projectPath);
+        if (NamesProject(own, projectPath)) return own;
+        return BestDatedSibling(projectPath) ?? SettingsFileOfProjectFileName(Path.GetFileName(Full(projectPath)));
+    }
+
+    /// <summary>True when the settings file exists and names that project path as its own.</summary>
+    private static bool NamesProject(string file, string? projectPath)
+    {
+        if (file.Length == 0 || !File.Exists(file)) return false;
+        try
+        {
+            var config = TiaMergeConfig.Load(file);
+            return PathUtil.SamePath(config.ProjectPath ?? "", Full(projectPath));
+        }
+        catch (Exception ex) when (ex is ConfigException || ex is IOException || ex is UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The newest settings of a dated copy of the same project: a settings file whose project path has the
+    /// same parent folder and file name, ranked by the settings file's last write. Null when no sibling has
+    /// settings.
+    /// </summary>
+    private static string? BestDatedSibling(string? projectPath)
+    {
+        var wanted = Full(projectPath);
+        var name = Path.GetFileName(wanted);
+        if (name.Length == 0) return null;
+        string? best = null;
+        var bestWritten = DateTime.MinValue;
+        var own = SettingsFile(projectPath);
+        foreach (var file in SettingsFiles())
+        {
+            if (PathUtil.SamePath(file, own)) continue;
+            try
+            {
+                var other = Full(TiaMergeConfig.Load(file).ProjectPath ?? "");
+                if (!BaselineReuse.SameProject(other, wanted)) continue;
+                var written = File.GetLastWriteTimeUtc(file);
+                if (best == null || written > bestWritten)
+                {
+                    best = file;
+                    bestWritten = written;
+                }
+            }
+            catch (Exception ex) when (ex is ConfigException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+            }
+        }
+        return best;
     }
 
     /// <summary>Every settings.json under the root, by project folder name; a folder that cannot be read gives nothing.</summary>

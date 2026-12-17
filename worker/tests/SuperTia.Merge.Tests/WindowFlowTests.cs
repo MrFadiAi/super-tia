@@ -78,7 +78,7 @@ public partial class WindowFlowTests
         }
 
         public ProjectReading ReadAll(string projectPath, IReadOnlyList<FamilyConfig> families, string snapshotDir,
-            Snapshot? baseline, string readingsFolder, Action<SnapshotProgress> progress)
+            Snapshot? baseline, string readingsFolder, Action<SnapshotProgress> progress, string? siblingsRoot = null)
         {
             ReadProject = projectPath;
             ReadFamilies = string.Join(",", families.Select(f => f.Name));

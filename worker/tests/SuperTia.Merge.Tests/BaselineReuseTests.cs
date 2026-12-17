@@ -194,4 +194,50 @@ public class BaselineReuseTests
         Assert.Equal(old, found!.Dir);
 
     }
+
+    [Fact]
+    public void A_dated_copy_of_the_same_project_reuses_the_sibling_baseline()
+    {
+        var baseline = Baseline(@"D:\Projects\Plant 2026-12-16\Plant.ap18", Row());
+        var found = BaselineReuse.Find(baseline, @"D:\Projects\Plant 2026-12-17\Plant.ap18", Row());
+        Assert.NotNull(found);
+        Assert.Equal("abc", found!.Hash);
+    }
+
+    [Fact]
+    public void A_sister_project_with_the_same_file_name_is_not_reused()
+    {
+        var baseline = Baseline(@"D:\Projects\HIG\Plant.ap18", Row());
+        Assert.Null(BaselineReuse.Find(baseline, @"D:\Elsewhere\BIO\Plant.ap18", Row()));
+    }
+
+    [Fact]
+    public void SameProject_tells_the_dated_copies_of_one_project_from_sisters()
+    {
+        Assert.True(BaselineReuse.SameProject(@"D:\Projects\Plant 2026-12-16\Plant.ap18", @"D:\PROJECTS\plant 2026-12-17\PLANT.AP18"));
+        Assert.False(BaselineReuse.SameProject(@"D:\Projects\HIG\Plant.ap18", @"D:\Elsewhere\HIG\Plant.ap18"));
+        Assert.False(BaselineReuse.SameProject(@"D:\Projects\A\Plant.ap18", @"D:\Projects\A\Other.ap18"));
+        Assert.False(BaselineReuse.SameProject(null, "D:/p.ap18"));
+        Assert.False(BaselineReuse.SameProject("", "D:/p.ap18"));
+    }
+
+    [Fact]
+    public void A_fresh_dated_copy_finds_the_newest_sibling_reading_as_its_baseline()
+    {
+        // The sibling's state folder under the root, the way MergeFolders lays the projects out.
+        using var root = new TempDir();
+        var snapDir = Path.Combine(root.Path, "Plant-old", "state", "snapshots", "20261217-070000-000");
+        Snapshot.Write(snapDir, @"D:\Projects\Plant 2026-12-16\Plant.ap18", new List<PlcInfo>(), new List<ManifestEntry> { Row() });
+        var fresh = @"D:\Projects\Plant 2026-12-17\Plant.ap18";
+        var ownState = Path.Combine(root.Path, "Plant-fresh", "state");
+
+        var newest = BaselineReuse.NewestSnapshot(ownState, fresh, Path.Combine(ownState, "snapshots", "now"), root.Path);
+        Assert.NotNull(newest);
+        Assert.Equal(@"D:\Projects\Plant 2026-12-16\Plant.ap18", newest!.ProjectPath);
+
+        // A sister project in another parent folder is not a sibling.
+        var sisterState = Path.Combine(root.Path, "Plant-sister", "state");
+        var none = BaselineReuse.NewestSnapshot(sisterState, @"D:\Elsewhere\Plant 2026-12-16\Plant.ap18", Path.Combine(sisterState, "snapshots", "now"), root.Path);
+        Assert.Null(none);
+    }
 }

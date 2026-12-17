@@ -62,7 +62,7 @@ public sealed class TiaEngine : IWindowEngine
     }
 
     public ProjectReading ReadAll(string projectPath, IReadOnlyList<FamilyConfig> families, string snapshotDir,
-        Snapshot? baseline, string readingsFolder, Action<SnapshotProgress> progress)
+        Snapshot? baseline, string readingsFolder, Action<SnapshotProgress> progress, string? siblingsRoot = null)
     {
         try
         {
@@ -89,10 +89,11 @@ public sealed class TiaEngine : IWindowEngine
             void Tell(SnapshotProgress p) { try { progress(p); } catch (Exception ex) { Note("the window could not be told of the progress", ex); } }
             // The newest earlier reading may be one of a single PLC: the newest one with every PLC of this reading
             // gives the most (nothing is looked at when the window was asked to read everything).
-            var baselineWithAll = BaselineReuse.Covering(baseline, readingsFolder, projectPath, snapshotDir, plcs.Select(p => p.PlcName).ToList());
+            var baselineWithAll = BaselineReuse.Covering(baseline, readingsFolder, projectPath, snapshotDir, plcs.Select(p => p.PlcName).ToList(), siblingsRoot);
             var result = Snapshotter.Run(session.ProjectPath, snapshotDir, plcs, Tell, baselineWithAll,
-                BaselineReuse.EarlierSnapshots(readingsFolder, projectPath, snapshotDir));
-            _log?.Invoke(plcs.Count + " PLCs read in " + TiaSession.Long(clock.Elapsed - found) + ".");
+                BaselineReuse.EarlierSnapshots(readingsFolder, projectPath, snapshotDir, siblingsRoot));
+            _log?.Invoke(plcs.Count + " PLCs read in " + TiaSession.Long(clock.Elapsed - found) + "."
+                + ReuseLine(result.Reused, result.ReusedBaselineAt, result.Snapshot.Entries.Count));
             return new ProjectReading { Snapshot = result.Snapshot, IsModified = modified, Reused = result.Reused, ReusedBaselineAt = result.ReusedBaselineAt };
         }
         catch (TiaSessionException ex)
@@ -104,6 +105,18 @@ public sealed class TiaEngine : IWindowEngine
             // Nothing was written: a reading only reads.
             throw new WindowException("Reading stopped: " + ex.Message + " Nothing was changed in the project. Click Read the PLCs again.");
         }
+    }
+
+    /// <summary>
+    /// The reuse note for the reading log: how many objects were taken over and from which reading. Empty when
+    /// nothing was reused or the baseline's time cannot be read, so the line looks as before.
+    /// </summary>
+    private static string ReuseLine(int reused, string reusedBaselineAt, int total)
+    {
+        if (reused == 0) return "";
+        if (!DateTime.TryParse(reusedBaselineAt, null, System.Globalization.DateTimeStyles.RoundtripKind, out var taken)) return "";
+        return " (" + reused + " of " + total + " objects taken from the reading of "
+            + taken.ToLocalTime().ToString("HH:mm") + ")";
     }
 
     public bool HasUnsavedChanges(string projectPath)
