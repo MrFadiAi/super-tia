@@ -472,6 +472,33 @@ public class PlanBuilderTests
     }
 
     [Fact]
+    public void A_protected_object_whose_target_version_is_not_compiled_is_never_written()
+    {
+        using var dir = new TempDir();
+        var root = SnapshotBuilder.Build(dir.Path,
+            PlcSpec.Create("PLF-01A-PLC", "platform",
+                (ObjectKind.Block, "", "DB_LIJN", "db_a.xml"),
+                (ObjectKind.Block, "", "FC_A", "stl_a.xml")),
+            PlcSpec.Create("PLF-02A-PLC", "platform",
+                (ObjectKind.Block, "", "DB_LIJN", "db_c.xml"),
+                (ObjectKind.Block, "", "FC_A", "stl_b.xml")));
+        // The target's DB_LIJN is not compiled: its version cannot be exported or compared.
+        SnapshotBuilder.SetStatus(root, "PLF-02A-PLC", "DB_LIJN", ExportStatus.Inconsistent, "inconsistent (not compiled)");
+
+        var plan = Build(root, "PLF-01A-PLC", "PLF-02A-PLC");
+        var target = plan.Targets[0];
+
+        // A protected object is never written, not even when the target's version cannot be exported and
+        // the plan otherwise plans an unreadable target like a new object: without the check the plan
+        // carried a write to the protected object, and the sync refused the whole roll-out.
+        Assert.DoesNotContain(target.Operations, o => o.Name == "DB_LIJN");
+        Assert.Equal("DB_LIJN", Assert.Single(target.Protected).Name);
+        Assert.False(plan.HasProblems);
+        // The not-compiled path still plans writable objects normally.
+        Assert.Contains(target.Operations, o => o.Name == "FC_A");
+    }
+
+    [Fact]
     public void A_tag_whose_new_address_is_taken_by_a_tag_outside_the_plan_is_a_problem()
     {
         using var dir = new TempDir();

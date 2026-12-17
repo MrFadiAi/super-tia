@@ -154,18 +154,30 @@ internal sealed partial class TargetPlanner
                     {
                         // A target that is only not compiled is not a problem: the sync compiles the target before
                         // it writes (the compile makes its blocks exportable, so the backup can be taken) and puts
-                        // the PLC back when the change adds compile errors. The plan cannot show what the target
-                        // has now, so the object is planned like a new one. Only a target whose version cannot be
-                        // exported for another reason (know-how protected, the export failed) still holds the copy:
-                        // there would be no backup of it to put back.
-                        // A target that is only not compiled is not a problem: the sync compiles the target before
-                        // it writes (the compile makes its blocks exportable, so the backup can be taken) and puts
                         // the PLC back when the change adds compile errors. The target's version cannot be shown,
-                        // so the operation carries no target hash; the entry still knows the block's number, which
-                        // keeps the number check quiet. Only a target whose version cannot be exported for another
-                        // reason (know-how protected, the export failed) still holds the copy: there would be no
-                        // backup of it to put back.
-                        if (target != null && target.Status == ExportStatus.Inconsistent)
+                        // so the object is planned like a new one and the operation carries no target hash; the
+                        // entry still knows the block's number, which keeps the number check quiet. Only a target
+                        // whose version cannot be exported for another reason (know-how protected, the export
+                        // failed) still holds the copy: there would be no backup of it to put back.
+                        // A protected object is never written: an unreadable target version must not become a
+                        // write. Without the check the plan carried a write to a protected object, and the sync
+                        // refused the plan as a whole, which left a not-compiled DB_LIJN on one PLC blocking the
+                        // roll-out of every other PLC. What the target has cannot be compared, so the entry says
+                        // only that.
+                        if (o.Protected)
+                        {
+                            item.ProtectedEntry = new ProtectedObject
+                            {
+                                Name = o.Ref.Name,
+                                Changes =
+                                {
+                                    "the version in the target is not exported ("
+                                        + (target != null ? ExportReasons.Describe(target) : "not exported")
+                                        + "), so it cannot be compared; a protected object is never written",
+                                },
+                            };
+                        }
+                        else if (target != null && target.Status == ExportStatus.Inconsistent)
                             item.Operation = Operation(o, source, target);
                         else
                             item.Problem = new PlanProblem
