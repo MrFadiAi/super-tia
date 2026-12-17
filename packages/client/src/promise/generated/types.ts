@@ -2859,6 +2859,7 @@ export type ConfigEntry =
           sqlite_fts?: boolean
           google_ai_plan?: boolean
           browser_stream_tunnel?: boolean
+          open_code_models?: boolean
           video_generate?:
             | boolean
             | { model?: ConfigModelShort | { providerID: string; model: string; variant?: string } }
@@ -5387,6 +5388,7 @@ export type ConfigShellsOutput = Array<ConfigShellOption>
 export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
   readonly agents?: { readonly title?: { readonly model?: string | null } } | undefined
+  readonly experimental?: { readonly open_code_models?: boolean | null } | undefined
 }
 
 export type ExperimentalConfigUpdateOutput = void

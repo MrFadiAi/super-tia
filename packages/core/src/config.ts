@@ -614,9 +614,50 @@ export function configured(options?: Options) {
 export const node = configured()
 
 function applyPatch(text: string, patch: Patch) {
-  const withShell = patch.shell !== undefined ? editConfigJson(text, ["shell"], patch.shell ?? undefined) : text
-  if (patch.agents?.title?.model === undefined) return withShell
-  return applyTitleModelPatch(withShell, patch.agents.title.model)
+  let next = patch.shell !== undefined ? editConfigJson(text, ["shell"], patch.shell ?? undefined) : text
+  if (patch.agents?.title?.model !== undefined) next = applyTitleModelPatch(next, patch.agents.title.model)
+  if (patch.experimental?.open_code_models !== undefined)
+    next = applyOpenCodeModelsPatch(next, patch.experimental.open_code_models)
+  return next
+}
+
+// Setting `false` keeps an explicit off next to the flag's opt-in-only default; `null` removes the key and prunes
+// an `experimental` section it leaves empty.
+function applyOpenCodeModelsPatch(text: string, value: boolean | null) {
+  const updated = (() => {
+    if (value !== null) return editConfigJson(text, ["experimental", "open_code_models"], value)
+    const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+    if (!isRecord(parsed)) return text
+    const experimental = isRecord(parsed.experimental) ? parsed.experimental : undefined
+    const withoutFlag =
+      experimental && "open_code_models" in experimental
+        ? editConfigJson(text, ["experimental", "open_code_models"], undefined)
+        : text
+    return pruneEmptyObjectPath(withoutFlag, ["experimental", "open_code_models"])
+  })()
+
+  // jsonc-parser's editor cannot match unquoted keys, which hand-written configs use, and its reader drops them
+  // while the runtime config reads them: a set could insert a second, quoted key (last-key-wins would pick one),
+  // and a removal could leave the hand-written copy behind, both as successes. Count the key's occurrences and
+  // refuse any outcome the file does not state exactly once, the way it was asked.
+  const occurrences = updated.match(/["']?open_code_models["']?\s*:/g)?.length ?? 0
+
+  if ((value !== null && occurrences !== 1) || (value === null && occurrences !== 0)) {
+    throw new Error(
+      "The keys of the configuration file around `experimental.open_code_models` are written in a form this edit cannot change. Fix their quoting by hand and try again.",
+    )
+  }
+
+  const parsed: unknown = parse(updated, [], { allowTrailingComma: true })
+  const now = isRecord(parsed) && isRecord(parsed.experimental) ? parsed.experimental.open_code_models : undefined
+
+  if (value !== null && (occurrences !== 1 || now !== value)) {
+    throw new Error(
+      "The keys of the configuration file around `experimental.open_code_models` are written in a form this edit cannot change. Fix their quoting by hand and try again.",
+    )
+  }
+
+  return updated
 }
 
 function applyTitleModelPatch(text: string, model: string | null) {

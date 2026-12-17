@@ -11,7 +11,11 @@ export { popularProviders } from "./order"
 
 const emptyProviderCatalog: ProviderListResponse = { all: new Map(), connected: [], default: {} }
 
-/** The model services of opencode.ai: Super Tia does not offer them, so no screen lists them. */
+/**
+ * The model services of opencode.ai: Super Tia does not offer them unless the user turned the built-in free models
+ * on (Settings > Providers), which brings the hosted provider back for the picker's Free group and the Console
+ * sign-in.
+ */
 const OPENCODE_SERVICE_IDS = new Set(["opencode", "opencode-go"])
 
 const popularProviderSet = new Set(popularProviders)
@@ -32,7 +36,7 @@ export function useProviders(directory: Accessor<string | undefined>) {
     void (async () => {
       if (!ref) await data.location.syncInfo()
       const resolved = ref ?? data.location.default()
-      await Promise.all([data.location.provider.sync(resolved), data.location.model.sync(resolved)])
+      await Promise.all([data.location.provider.sync(resolved), data.location.model.sync(resolved), data.location.flags.sync(resolved)])
     })().catch(() => undefined)
   })
   const integrations = useIntegrations(directory)
@@ -46,13 +50,17 @@ export function useProviders(directory: Accessor<string | undefined>) {
 
     const listed = normalizeProviderList(provider, model)
 
-    // OpenCode's own services (the Console, Go and free-model subscriptions of opencode.ai) are not Super Tia's:
-    // no list offers them, so no link and no sign-in points there.
-    for (const id of OPENCODE_SERVICE_IDS) listed.all.delete(id)
+    // OpenCode's own services (the Console, Go and free-model subscriptions of opencode.ai) are not Super Tia's
+    // unless the user turned the built-in free models on (Settings > Providers). `listed` is shared from the
+    // normalizer's cache, so the filtered view is a copy: filtering in place would keep the rows deleted from
+    // the cache after the switch turns them back on.
+    if (data.location.flags.list(ref)?.open_code_models === true) return listed
 
-    listed.connected = listed.connected.filter((id) => !OPENCODE_SERVICE_IDS.has(id))
+    const all = new Map(listed.all)
 
-    return listed
+    for (const id of OPENCODE_SERVICE_IDS) all.delete(id)
+
+    return { ...listed, all, connected: listed.connected.filter((id) => !OPENCODE_SERVICE_IDS.has(id)) }
   })
 
   const ready = () => {

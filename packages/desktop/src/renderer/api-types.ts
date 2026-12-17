@@ -17,6 +17,8 @@ import type {
 export type ElectronAPI = {
   awaitInitialization(): Promise<ServerReadyData>
   reconnectService(signal?: AbortSignal): Promise<ServerReadyData>
+  /** Stop the background service and start it again, so a setting that the service reads at start applies at once. */
+  restartService(signal?: AbortSignal): Promise<ServerReadyData>
   onSidecarChanged(cb: (data: ServerReadyData) => void): () => void
   onSystemResumed(cb: () => void): () => void
   takeDeepLinks(): Promise<string[]>

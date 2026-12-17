@@ -1272,6 +1272,18 @@
   color: var(--v2-text-text-muted);
 }
 
+.settings-provider-config-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The hint's trailing padding is for when it ends the row; beside the Edit API key button the cluster's gap owns
+   the spacing. */
+.settings-provider-config-actions .settings-provider-env-hint:has(+ [data-component="button-v2"]) {
+  padding-inline-end: 0;
+}
+
 .settings-provider-env-hint {
   padding-inline-end: 12px;
   font-size: 13px;

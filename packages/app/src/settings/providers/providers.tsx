@@ -8,6 +8,9 @@ import { Menu } from "@opencode/ui/menu"
 import { OpenCodeLogo } from "@/providers/opencode-logo"
 import { showToast } from "@/shell/notifications/toast"
 import { popularProviders, useProviders } from "@/providers/catalog/providers"
+import { Switch } from "@opencode/ui/switch"
+import { useData } from "@/runtime/server/current"
+import { usePlatform } from "@/runtime/platform/platform"
 import { consoleProviderGroup } from "@/providers/catalog/console"
 import { useIntegrations } from "@/providers/catalog/integrations"
 import { createEffect, createMemo, createSignal, on, untrack, type Component, For, type JSX, Show } from "solid-js"
@@ -18,6 +21,7 @@ import { CONSOLE_INTEGRATION } from "@/providers/connect/dialog-machine"
 import { DialogConnectProvider, useProviderConnectController } from "@/providers/connect/dialog"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { SettingsList } from "@/settings/list"
+import { SettingsRow } from "@/settings/row"
 import { activeProviderAccount, providerAccounts, type ProviderAccount } from "./accounts"
 import { AccountNameInput } from "./account-name"
 import { useProviderAccountActions } from "./account-actions"
@@ -30,6 +34,13 @@ import {
   type SettingsProvidersEffect,
   type SettingsProvidersEvent,
 } from "./machine"
+import {
+  initial as freeModelsInitial,
+  busy as freeModelsBusy,
+  transition as freeModelsTransition,
+  type Event as FreeModelsEvent,
+  type State as FreeModelsState,
+} from "./free-models-machine"
 import "@/settings/settings.css"
 
 type ProviderSource = "env" | "api" | "account" | "config" | "custom"
@@ -59,6 +70,90 @@ export const SettingsProviders: Component<{
   const integrations = useIntegrations(() => props.directory)
   const providerConnect = useProviderConnectController()
   const accountActions = useProviderAccountActions(() => props.directory)
+
+  // The built-in free models: the flag drives the switch, the flow saves it to the configuration and, when the
+  // user wants it now, restarts the Super Tia service (it survives app restarts, so this is the only way it
+  // applies without waiting for an unknown future restart).
+  const data = useData()
+  const platform = usePlatform()
+  const [freeModels, setFreeModels] = createSignal<FreeModelsState>(freeModelsInitial)
+  let freeModelsAttempt = 0
+
+  const freeModelsLocation = () => (props.directory ? { directory: props.directory } : undefined)
+  const freeModelsOn = () => data.location.flags.list(freeModelsLocation())?.open_code_models === true
+
+  const freeModelsDispatch = (event: FreeModelsEvent) => setFreeModels((state) => freeModelsTransition(state, event))
+
+  const freeModelsToast = (variant: "success" | "error", title: string, description: string) =>
+    showToast({ variant, icon: variant === "success" ? "circle-check" : undefined, title, description })
+
+  const applyFreeModels = async (attempt: number, on: boolean, restart: boolean) => {
+    freeModelsDispatch({ type: "confirm.decided", attempt, proceed: true, restart })
+
+    try {
+      await serverSdk.api.experimental.config.update({ experimental: { open_code_models: on } })
+      // The switch reads the reported flags, which only refresh on a running location's config event; after a
+      // write, read them again here so it reflects the saved state at once.
+      void data.location.flags.sync(freeModelsLocation())
+      const restartNow = restart ? platform.restartService : undefined
+      freeModelsDispatch({ type: "written", attempt, restartable: !!restartNow })
+
+      if (!restartNow) {
+        freeModelsToast(
+          "success",
+          language.t("settings.providers.freeModels.toast.saved.title"),
+          language.t("settings.providers.freeModels.toast.saved.description"),
+        )
+
+        return
+      }
+
+      try {
+        // The service start itself is deadline-bounded in the client (service-timing.ts), so this await always
+        // settles and the switch cannot stay disabled forever.
+        await restartNow()
+        freeModelsDispatch({ type: "restart.settled", attempt })
+        freeModelsToast(
+          "success",
+          language.t("settings.providers.freeModels.toast.restarted.title"),
+          language.t("settings.providers.freeModels.toast.restarted.description"),
+        )
+      } catch {
+        freeModelsDispatch({ type: "restart.settled", attempt })
+        freeModelsToast(
+          "error",
+          language.t("settings.providers.freeModels.toast.restartFailed.title"),
+          language.t("settings.providers.freeModels.toast.restartFailed.description"),
+        )
+      }
+    } catch {
+      freeModelsDispatch({ type: "writeFailed", attempt })
+      freeModelsToast(
+        "error",
+        language.t("settings.providers.freeModels.toast.failed.title"),
+        language.t("settings.providers.freeModels.toast.failed.description"),
+      )
+    }
+  }
+
+  const toggleFreeModels = (on: boolean) => {
+    if (on === freeModelsOn()) return
+    const attempt = ++freeModelsAttempt
+    freeModelsDispatch({ type: "toggled", attempt, on })
+    void dialog.push(
+      () => (
+        <FreeModelsConfirmDialog
+          on={on}
+          busy={freeModelsBusy(freeModels())}
+          restartable={!!platform.restartService}
+          onDecide={(restart) => applyFreeModels(attempt, on, restart)}
+        />
+      ),
+      // A close without a decision (Cancel, the backdrop, Escape) lands while the flow is still confirming and
+      // returns it to idle; a decided close lands on "writing", which ignores it.
+      () => freeModelsDispatch({ type: "confirm.decided", attempt, proceed: false, restart: false }),
+    )
+  }
 
   const [consoleExpanded, setConsoleExpanded] = createSignal(false)
   const [pageState, setPageState] = createSignal(createSettingsProvidersState<ProviderItem>())
@@ -489,6 +584,24 @@ export const SettingsProviders: Component<{
       </div>
 
       <div class="settings-tab-body settings-tab-body--sectioned settings-providers">
+        <div class="settings-section">
+          <h3 class="settings-section-title">{language.t("settings.providers.section.modelPicker")}</h3>
+          <SettingsList>
+            <SettingsRow
+              title={language.t("settings.providers.freeModels.title")}
+              description={language.t("settings.providers.freeModels.description")}
+            >
+              <div data-action="settings-free-models">
+                <Switch
+                  checked={freeModelsOn()}
+                  disabled={freeModelsBusy(freeModels())}
+                  onChange={(on) => toggleFreeModels(on)}
+                />
+              </div>
+            </SettingsRow>
+          </SettingsList>
+        </div>
+
         <div class="settings-section" data-component="connected-providers-section">
           <h3 class="settings-section-title">{language.t("settings.providers.section.connected")}</h3>
           <SettingsList variant="catalog">
@@ -519,9 +632,20 @@ export const SettingsProviders: Component<{
                               <Show
                                 when={canDisconnect(item)}
                                 fallback={
-                                  <span class="settings-provider-env-hint">
-                                    {language.t("settings.providers.connected.environmentDescription")}
-                                  </span>
+                                  <div class="settings-provider-config-actions">
+                                    <span class="settings-provider-env-hint">
+                                      {language.t(
+                                        source(item) === "config"
+                                          ? "settings.providers.connected.configDescription"
+                                          : "settings.providers.connected.environmentDescription",
+                                      )}
+                                    </span>
+                                    <Show when={source(item) === "config"}>
+                                      <Button size="normal" variant="neutral" onClick={() => connect(item.id)}>
+                                        {language.t("settings.providers.connected.editKey")}
+                                      </Button>
+                                    </Show>
+                                  </div>
                                 }
                               >
                                 <Button size="normal" variant="ghost-muted" onClick={() => disconnect(item, item.name)}>
@@ -665,6 +789,62 @@ export const SettingsProviders: Component<{
         </div>
       </div>
     </>
+  )
+}
+
+/**
+ * The question behind the free-models switch: saving the flag is one call; applying it needs the Super Tia
+ * service to restart, which the user can have now or at the next restart.
+ */
+function FreeModelsConfirmDialog(props: {
+  on: boolean
+  busy: boolean
+  /** Whether the Super Tia service can be restarted from here; hides the restart offer where it cannot (web). */
+  restartable: boolean
+  /** The user chose a saving answer; `restart` says whether the Super Tia service applies it now. */
+  onDecide: (restart: boolean) => void
+}) {
+  const dialog = useDialog()
+  const language = useLanguage()
+
+  const proceed = (restart: boolean) => {
+    if (dialog.closing) return
+    // Decided while this dialog still holds the confirming state, so the flow claims the work; the dismissal the
+    // close below raises lands on "writing", which ignores it.
+    props.onDecide(restart)
+    dialog.close()
+  }
+
+  return (
+    <Dialog fit>
+      <DialogHeader hideClose>
+        <DialogTitleGroup
+          title={language.t(
+            props.on
+              ? "settings.providers.freeModels.confirm.onTitle"
+              : "settings.providers.freeModels.confirm.offTitle",
+          )}
+          description={language.t("settings.providers.freeModels.confirm.description")}
+        />
+      </DialogHeader>
+      <DialogFooter>
+        <Button variant="ghost" autofocus disabled={dialog.closing} onClick={() => dialog.close()}>
+          {language.t("common.cancel")}
+        </Button>
+        <Button
+          variant={props.restartable ? "neutral" : "contrast"}
+          disabled={dialog.closing || props.busy}
+          onClick={() => proceed(false)}
+        >
+          {language.t("settings.providers.freeModels.confirm.later")}
+        </Button>
+        <Show when={props.restartable}>
+          <Button variant="contrast" disabled={dialog.closing || props.busy} onClick={() => proceed(true)}>
+            {language.t("settings.providers.freeModels.confirm.restart")}
+          </Button>
+        </Show>
+      </DialogFooter>
+    </Dialog>
   )
 }
 

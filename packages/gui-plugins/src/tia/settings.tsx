@@ -288,6 +288,7 @@ export default function SettingsPage(props: { server: () => ServerRef | undefine
 
       <ctx.ui.SettingsSection footer={<Outcome part="glm" />}>
         <ctx.ui.SettingsRow title={ctx.t("glm.title")} description={ctx.t("glm.description")} />
+        <ctx.ui.SettingsRow title={ctx.t("glm.mainSettings.title")} description={ctx.t("glm.mainSettings.help")} />
         <ctx.ui.SettingsRow title={ctx.t("glm.catalogue")}>
           <div class="tia-row" style={{ gap: "6px" }}>
             <Show when={presets.latest?.glm?.catalogue}>

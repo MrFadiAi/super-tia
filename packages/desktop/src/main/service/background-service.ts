@@ -24,6 +24,9 @@ const RegisteredService = Schema.Struct({ version: Schema.optional(Schema.String
 export interface Interface {
   readonly connection: Effect.Effect<SidecarCredentials.Data>
   readonly reconnect: Effect.Effect<SidecarCredentials.Data>
+  /** Stops the running service and starts a fresh one, so settings the service reads at start apply at once.
+   * Publishes the new origin; chats that are running stop. */
+  readonly restart: Effect.Effect<SidecarCredentials.Data>
 }
 
 export class Service extends Context.Service<Service, Interface>()("opencode/desktop/BackgroundService") {}
@@ -59,7 +62,13 @@ export const layer = Layer.effect(
 
     yield* Effect.addFinalizer(() => Effect.sync(remove))
 
-    return Service.of({ connection: machine.connection, reconnect: machine.reconnect })
+    return Service.of({
+      connection: machine.connection,
+      reconnect: machine.reconnect,
+      // A fresh service re-reads the configuration, so a flipped switch applies at once. The machine publishes the
+      // new origin, and every window moves its requests and event stream to it.
+      restart: stop().pipe(Effect.provide(context), Effect.andThen(machine.reconnect)),
+    })
   }),
 )
 

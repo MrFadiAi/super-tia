@@ -152,6 +152,12 @@ type PlatformBase = {
   /** Keep the background service running after the app quits, or stop it on quit (desktop only) */
   setKeepServiceRunning?(enabled: boolean): Promise<void>
 
+  /**
+   * Stop the background service and start it again, so a setting that the service reads at start (a plugin, a
+   * flag) applies at once. Chats that are running stop. Undefined on web, where the service is not ours.
+   */
+  restartService?(): Promise<void>
+
   /** Run a desktop-only menu action from the app chrome */
   runDesktopMenuAction?(action: DesktopMenuAction): Promise<void> | void
 

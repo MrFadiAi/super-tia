@@ -25,7 +25,7 @@ import { OpenAIPlugin } from "./provider/openai.js"
 import { OpenAIContextCapsPlugin } from "./provider/openai-context-caps.js"
 import { OpenRouterPlugin } from "./provider/openrouter.js"
 import { SnowflakeCortexPlugin } from "./provider/snowflake-cortex.js"
-import { OpencodePlugin } from "./provider/opencode.js"
+import { OpencodePlugin, hostedService } from "./provider/opencode.js"
 import { PoePlugin } from "./provider/poe.js"
 import { PromptCacheKeyPlugin } from "./provider/prompt-cache-key.js"
 import { SapAICorePlugin } from "./provider/sap-ai-core.js"
@@ -35,10 +35,10 @@ import type { PluginInternal } from "./internal.js"
 
 /**
  * Whether OpenCode's hosted service is offered: Console, Go, its free models, its web search, artifacts and watches.
- * Super Tia leaves the service out by default; `SUPERTIA_OPENCODE_MODELS=1` turns it back on.
+ * Super Tia leaves the service out by default; the `open_code_models` flag (Settings > Providers) is the
+ * user-facing opt-in and `SUPERTIA_OPENCODE_MODELS=1` is the dev force-on.
  */
-export const hostedService = (env: NodeJS.ProcessEnv = process.env) =>
-  ["1", "true"].includes((env.SUPERTIA_OPENCODE_MODELS ?? "").toLowerCase())
+export { hostedService }
 
 export const ProviderPlugins: PluginInternal.InternalPlugin[] = [
   AmazonBedrockPlugin,
@@ -60,7 +60,7 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = [
   NeonPlugin,
   NvidiaPlugin,
   OllamaPlugin,
-  ...(hostedService() ? [OpencodePlugin] : []),
+  OpencodePlugin,
   SnowflakeCortexPlugin,
   OpenAIPlugin,
   OpenAIContextCapsPlugin,

@@ -9,6 +9,9 @@ export const AppAwaitInitialization = Rpc.make("AppAwaitInitialization", { succe
 
 export const AppReconnectService = Rpc.make("AppReconnectService", { success: ServerReadyData })
 
+/** Stops the background service and starts it again, so a setting that the service reads at start applies at once. */
+export const AppRestartService = Rpc.make("AppRestartService", { success: ServerReadyData })
+
 // The waiting deep links, if this renderer is the first to take them. Renderers take once on startup and again on each
 // DeepLinkReceived.
 export const AppTakeDeepLinks = Rpc.make("AppTakeDeepLinks", { success: Schema.Array(Schema.String) })
@@ -81,6 +84,7 @@ export const AppRelaunch = Rpc.make("AppRelaunch")
 export const AppRpcs = RpcGroup.make(
   AppAwaitInitialization,
   AppReconnectService,
+  AppRestartService,
   AppTakeDeepLinks,
   AppIsFirstLaunchOnboardingPending,
   AppFinishFirstLaunchOnboarding,

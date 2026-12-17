@@ -180,6 +180,14 @@ function oauth(http: HttpClient.HttpClient) {
   } satisfies IntegrationOAuthMethodRegistration
 }
 
+/**
+ * Whether the env var forces the hosted service on, whatever the flag says. Super Tia keeps the service out by
+ * default; the `open_code_models` flag (Settings > Providers) is the user-facing opt-in, and this env var is the
+ * dev force-on.
+ */
+export const hostedService = (env: NodeJS.ProcessEnv = process.env) =>
+  ["1", "true"].includes((env.SUPERTIA_OPENCODE_MODELS ?? "").toLowerCase())
+
 export const OpencodePlugin = define<
   | HttpClient.HttpClient
   | Bus.Service
@@ -192,13 +200,17 @@ export const OpencodePlugin = define<
 >({
   id: "opencode.provider.opencode",
   effect: Effect.fn(function* (ctx) {
+    const flags = yield* Flag.Service
+    // Super Tia keeps the hosted service out unless opted in: `SUPERTIA_OPENCODE_MODELS=1` forces it on (dev),
+    // and the `open_code_models` flag — Settings > Providers > Built-in free models — turns it on. Opted out, the
+    // plugin registers nothing and calls nothing.
+    if (!hostedService() && !(yield* flags.enabled("open_code_models"))) return
     const disableFree = ["1", "true"].includes(process.env.OPENCODE_DISABLE_FREE_MODELS?.toLowerCase() ?? "")
     const client = yield* HttpClient.HttpClient
     // Every request here goes to the Console, which reads the User-Agent to tell which OpenCode a member runs
     // and whether it evaluates the policies it is being sent.
     const http = HttpClient.mapRequest(client, HttpClientRequest.setHeader("User-Agent", App.useragent(ctx.app)))
     const config = yield* Config.Service
-    const flags = yield* Flag.Service
     const discovery = yield* InstructionDiscovery.Service
     const skills = yield* Skill.Service
     const cache = yield* SharedCache.Service

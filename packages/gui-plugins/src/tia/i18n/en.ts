@@ -250,9 +250,13 @@ export default {
   "presets.needsNothing": "Needs nothing",
   "presets.token.title": "Add {{name}}",
   "glm.title": "z.ai GLM",
-  "glm.description": "GLM-5.4 with 128k output tokens and thinking on. The model in use changes only when none was chosen yet.",
+  "glm.description":
+    "Sets up GLM for first runs: GLM-5.4 with 128k output tokens and thinking on. Chats that have chosen no model run on it; a chosen model keeps being used.",
   "glm.catalogue": "Add through the model catalogue",
   "glm.anthropic": "Add through z.ai's Anthropic-compatible endpoint",
+  "glm.mainSettings.title": "Model choice and other providers",
+  "glm.mainSettings.help":
+    "Change the model from the chip in the chat, or connect more providers — free or paid — in Settings > Providers.",
   "import.title": "Import from TIA Agent",
   "import.description": "Take over the model with its key, the MCP servers with their tokens, the instructions, the default TIA Portal version and the Guide languages.",
   "import.folder": "Folder of TIA Agent's settings (its .config); found by itself when left empty",

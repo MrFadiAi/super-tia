@@ -156,6 +156,99 @@ it.live("updates and clears the global title agent model without replacing unrel
   }),
 )
 
+it.live("updates and clears experimental.open_code_models without replacing unrelated JSONC", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-flag-")))
+    const global = path.join(tmp.path, "global")
+    const config = path.join(global, "supertia.json")
+    yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
+    yield* Effect.promise(() =>
+      fs.writeFile(
+        config,
+        `{
+  // keep this comment
+  "model": "zai-glm/glm-5.4#high",
+  "experimental": {
+    "all_flags": false
+  }
+}
+`,
+      ),
+    )
+    const server = yield* startServer(global)
+
+    const set = yield* Effect.promise(() =>
+      fetch(new URL("/api/experimental/config", server.base), {
+        method: "PATCH",
+        headers: { ...server.headers, "content-type": "application/json" },
+        body: JSON.stringify({ experimental: { open_code_models: true } }),
+      }),
+    )
+    expect(set.status).toBe(204)
+
+    const text = yield* Effect.promise(() => fs.readFile(config, "utf8"))
+    expect(text).toContain("// keep this comment")
+    expect(text).toContain('"model": "zai-glm/glm-5.4#high"')
+    expect(text).toContain('"open_code_models": true')
+    expect(text).toContain('"all_flags": false')
+
+    const on = yield* readConfigDoc(server, config)
+    expect(on?.info.experimental?.open_code_models).toBe(true)
+
+    // Clearing to null removes the key and leaves the sibling field alone.
+    const clear = yield* Effect.promise(() =>
+      fetch(new URL("/api/experimental/config", server.base), {
+        method: "PATCH",
+        headers: { ...server.headers, "content-type": "application/json" },
+        body: JSON.stringify({ experimental: { open_code_models: null } }),
+      }),
+    )
+    expect(clear.status).toBe(204)
+
+    const clearedText = yield* Effect.promise(() => fs.readFile(config, "utf8"))
+    expect(clearedText).toContain("// keep this comment")
+    expect(clearedText).toContain('"all_flags": false')
+    expect(clearedText).not.toContain("open_code_models")
+
+    const after = yield* readConfigDoc(server, config)
+    expect(after?.info.experimental?.open_code_models).toBeUndefined()
+  }),
+)
+
+it.live("refuses the flag patch when its keys are unquoted and leaves the file alone", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-flag-unquoted-")))
+    const global = path.join(tmp.path, "global")
+    const config = path.join(global, "supertia.json")
+    yield* Effect.promise(() => fs.mkdir(global, { recursive: true }))
+    const original = `{
+  "model": "zai-glm/glm-5.4#high",
+  experimental: {
+    open_code_models: true
+  }
+}
+`
+    yield* Effect.promise(() => fs.writeFile(config, original))
+    const server = yield* startServer(global)
+
+    // jsonc-parser cannot edit unquoted keys: a set would insert a second, quoted key and a removal would leave
+    // the hand-written one behind, both reporting a state the runtime config does not read. The patch refuses
+    // instead of saving either.
+    for (const body of [{ experimental: { open_code_models: false } }, { experimental: { open_code_models: null } }]) {
+      const response = yield* Effect.promise(() =>
+        fetch(new URL("/api/experimental/config", server.base), {
+          method: "PATCH",
+          headers: { ...server.headers, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      )
+
+      expect(response.status).not.toBe(204)
+      expect(yield* Effect.promise(() => fs.readFile(config, "utf8"))).toBe(original)
+    }
+  }),
+)
+
 it.live("preserves sibling title fields and other agents when clearing agents.title.model", () =>
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-title-siblings-")))
