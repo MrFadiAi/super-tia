@@ -59,6 +59,8 @@ export default {
   "picker.hmis": "HMI panels",
   "picker.noDevices": "No devices were read for this project.",
   "picker.devicesPending": "The devices are still being read — a project that is saving or compiling takes about a minute.",
+  "picker.devicesRemembered": "Read at {{time}} — shown from the last read of this project.",
+  "picker.devicesChecking": "Checking again…",
   "picker.bind": "Bind this session",
   "picker.bindsChat": `This binds chat "{{title}}".`,
   "picker.start": "Start a new chat",

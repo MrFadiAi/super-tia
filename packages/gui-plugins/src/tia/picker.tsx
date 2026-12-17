@@ -75,6 +75,14 @@ export function Picker(props: {
   const [devices, setDevices] = createSignal<readonly string[]>([])
   const [busy, setBusy] = createSignal(false)
 
+  /** The remembered devices of this version's same project from the last finished walk, so the picker can
+   * show them while the fresh walk reads. Undefined when the last walk was of another project file. */
+  const remembered = (card: Card) => {
+    const last = ctx.stores.scans.value?.scans[String(card.version)]
+
+    return last && last.path.length > 0 && last.path === card.status?.path ? last : undefined
+  }
+
   const [scanning, setScanning] = createSignal(false)
   const [said, setSaid] = createSignal<{ text: string; failed?: boolean } | undefined>()
   /** The TIA Portal version that is asked whether Super Tia may connect while the picker waits for the answer. */
@@ -235,6 +243,19 @@ export function Picker(props: {
             if (controller.signal.aborted) return
 
             const fresh = cardOf({ version, entry, status })
+
+            // The walk finished: remember the devices for the next opening of the picker, so it can show
+            // them at once instead of waiting for TIA Portal's enumeration again.
+            if (fresh.plcs.length + fresh.hmis.length > 0) {
+              void ctx.stores.scans.update((draft) => {
+                draft.scans[String(version)] = {
+                  path: fresh.status?.path ?? "",
+                  plcs: fresh.plcs.map((plc) => ({ device: plc.device, software: plc.software })),
+                  hmis: fresh.hmis.map((hmi) => ({ device: hmi.device, software: hmi.software })),
+                  checkedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                }
+              })
+            }
 
             // The selection follows the project (as in stage 1): a walk that shows another project for the
             // chosen version drops the old choice and its device ticks.
@@ -526,10 +547,35 @@ export function Picker(props: {
               <Show
                 when={current().plcs.length + current().hmis.length > 0}
                 fallback={
-                  <Show when={current().pending} fallback={<span class="tia-muted tia-small">{ctx.t("picker.noDevices")}</span>}>
-                    <span class="tia-muted tia-small" role="status">
-                      {ctx.t("picker.devicesPending")}
-                    </span>
+                  <Show
+                    when={remembered(current())}
+                    fallback={
+                      <Show when={current().pending} fallback={<span class="tia-muted tia-small">{ctx.t("picker.noDevices")}</span>}>
+                        <span class="tia-muted tia-small tia-pending" role="status" data-testid="tia-picker-devices-pending">
+                          {ctx.t("picker.devicesPending")}
+                        </span>
+                      </Show>
+                    }
+                  >
+                    {(last) => (
+                      <div class="tia-stack" style={{ gap: "4px" }}>
+                        <div class="tia-row tia-wrap" style={{ gap: "6px" }}>
+                          <For each={[...last().plcs, ...last().hmis]}>
+                            {(item) => (
+                              <button type="button" aria-pressed={devices().includes(item.device)} class="tia-chip" onClick={() => toggle(item.device)}>
+                                {item.software || item.device}
+                              </button>
+                            )}
+                          </For>
+                        </div>
+                        <span class="tia-faint tia-small" role="status" data-testid="tia-picker-devices-remembered">
+                          {ctx.t("picker.devicesRemembered", { time: last().checkedAt })}
+                        </span>
+                        <Show when={current().pending}>
+                          <span class="tia-muted tia-small tia-pending" role="status">{ctx.t("picker.devicesChecking")}</span>
+                        </Show>
+                      </div>
+                    )}
                   </Show>
                 }
               >
