@@ -35,6 +35,7 @@ public static class HmiScreens
             ("settingsNeeded", flow.SettingsNeeded), ("settingsProjectName", flow.SettingsProjectName),
             ("settingsFile", flow.Config.ConfigFilePath), ("stateDir", stateDir ?? (flow.Config.ConfigFilePath.Length > 0 ? flow.Config.ResolveStateDir() : "")),
             ("copyKind", flow.CopyKind), ("readRefusal", flow.ReadRefusal), ("canGoBack", flow.State != WindowState.Start),
+            ("undoable", flow.HasUndoableCopies),
             ("readAt", flow.ReadAt), ("hasReading", flow.Reading != null), ("readingFolder", flow.Reading?.Dir),
             ("readingPanels", flow.Reading?.Hmis.Select(h => MergeJson.Model(("name", h.Name), ("softwareName", h.SoftwareName), ("tags", h.Tags.Count), ("connections", h.Connections))).ToList()),
             ("plansFolder", flow.Store.Root));

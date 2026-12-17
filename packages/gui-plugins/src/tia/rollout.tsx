@@ -11,6 +11,8 @@ type Confirmation = { title: string; text?: string; yesButton?: string; noButton
 /** One PLC that may be the one with the change. */
 type Candidate = {
   plc: string
+  /** The HMI window's name for the same field (normalized into plc by the panel). */
+  hmi?: string
   device?: string
   differingObjects?: number
   others?: number
@@ -62,6 +64,9 @@ type HistoryRecord = {
   wasRolledBack?: boolean
   canRollback?: boolean
   plcs: { plc: string; operations?: number; syncedUtc?: string; rolledBackUtc?: string; canRollback?: boolean }[]
+  /** The HMI record's fields under their worker names (normalized by the panel). */
+  source?: string
+  panels?: { hmi: string; canUndo?: boolean }[]
 }
 
 type GridRow = {
@@ -78,6 +83,14 @@ type GridRow = {
 type Screen = {
   state: string
   busy?: string
+  /** "hmi" when the screen model comes from the HMI-tags window; absent on the PLC window. */
+  window?: string
+  /** The HMI window's targets, tags and undo ticks under their worker names (normalized by the panel). */
+  targets?: { hmi: string; softwareName?: string; ticked?: boolean; made?: number; changed?: number }[]
+  tags?: { name: string; ticked?: boolean; made?: number; changed?: number; ownVersion?: boolean; problem?: string; text?: string }[]
+  tickedUndoHmis?: string[]
+  /** The HMI window's reading progress under its worker name (normalized into reading). */
+  progress?: { hmi?: string; index?: number; total?: number }
   /** The job the screen waits for, while one goes on. */
   jobStarted?: { id?: string } | null
   /** True once the project TIA Portal has open was found. */
@@ -92,6 +105,8 @@ type Screen = {
   settingsInUseFrom?: string
   /** True when a reading of the PLCs exists: the objects the settings can tick come from it. */
   hasReading?: boolean
+  /** True when the project has earlier copies that can still be undone: the start screen offers the way there. */
+  undoable?: boolean
   /** True when the project has changes that are not saved in TIA Portal: the copy stays off until it is saved. */
   projectModified?: boolean
   /** The id of the job that runs now, named by every screen while one runs, so a closed panel can follow it again. */
@@ -104,7 +119,7 @@ type Screen = {
   copyKind?: string
   groupName?: string
   candidates?: Candidate[]
-  source?: { plc: string }
+  source?: { plc?: string; hmi?: string }
   groupPlcs?: string[]
   reading?: { plc?: string; done?: number; total?: number }
   readingDone?: string[]
@@ -217,19 +232,106 @@ export default function Rollout(props: { session: () => MountedSession }) {
   const [log, setLog] = createSignal(false)
   const [running, setRunning] = createSignal<{ id: string; while: Working } | undefined>()
   // True from a failed copy or undo whose engine could not be asked again: no screen read has succeeded since, so
-  // the undo offers of the payload may promise an undo that has nothing left to restore.
+  // the undo offers of the payload may promise an undo only that has nothing left to restore.
   const [unknown, setUnknown] = createSignal(false)
+
+  // Which window the tab drives: PLC software or HMI tags. The HMI window is the same engine's second flow;
+  // on this tab every action name translates win.X -> hmi.X, the write tools are the HMI ones, and the HMI
+  // screen models are normalized into the screen shape the parts below render, so one set of parts serves both.
+
+  const [kind, setKind] = createSignal<"Plcs" | "HmiTags">("Plcs")
+  // The actions of the settings screen serve both windows; the worker keeps them on win.*.
+
+  const HMI_STAYS_WIN = new Set([
+    "win.set_copy_kind", "win.open_settings", "win.save_groups", "win.save_settings", "win.toggle_protected",
+
+    "win.save_own_values", "win.skip_own_values", "win.new_group", "win.rename_group", "win.remove_group", "win.move_plc",
+  ])
+
+  const HMI_HAS = new Set([
+    "hmi.search", "hmi.status", "hmi.read", "hmi.read_again", "hmi.check_saved", "hmi.pick", "hmi.next", "hmi.back",
+    "hmi.toggle_target", "hmi.copy_confirmation", "hmi.new_copy", "hmi.undo_last_confirmation", "hmi.show_undo",
+
+    "hmi.select_record", "hmi.toggle_undo_hmi", "hmi.undo_confirmation",
+  ])
+
+  const act = (name: string): string => {
+    if (kind() !== "HmiTags" || !name.startsWith("win.")) return name
+
+    if (HMI_STAYS_WIN.has(name)) return name
+    const hmi = "hmi." + name.slice(4)
+
+    return HMI_HAS.has(hmi) ? hmi : name
+  }
+
+  const isHmi = () => kind() === "HmiTags"
+
+  /** Switches the tab: the panel drives the other window's flow from now on, and the screen of that
+   * window is read fresh (the tab persists through win.set_copy_kind for the next opening). */
+  const switchKind = (next: "Plcs" | "HmiTags") => {
+    if (kind() === next) return
+    setKind(next)
+    void step("win.set_copy_kind", { kind: next })
+    void refresh()
+  }
+
+  /** The HMI screen model's own names mapped into the screen shape the parts render: hmi -> plc, tags -> objects,
+   * tickedUndoHmis -> tickedUndoPlcs, and the per-row details flattened into what each row already shows. */
+  const normalize = (raw: Screen): Screen => {
+    if (raw.window !== "hmi") return raw
+    const out: Screen = { ...raw }
+    out.candidates = (raw.candidates ?? []).map((item) => ({ ...item, plc: item.hmi ?? item.plc }))
+    out.source = raw.source ? { plc: raw.source.hmi ?? raw.source.plc } : undefined
+    out.targetRows = (raw.targets ?? []).map((item) => ({
+      plc: item.hmi,
+      device: item.softwareName,
+      ticked: item.ticked ?? false,
+      canTick: true,
+      operations: (item.made ?? 0) + (item.changed ?? 0),
+    }))
+    out.objects = (raw.tags ?? []).map((item) => ({
+      name: item.name,
+      what: item.text || (item.problem ? ctx.t("rollout.review.problem") : ""),
+      ticked: item.ticked ?? false,
+
+    }))
+    out.objects = out.objects.filter((item) => item.name.length > 0)
+
+    if (raw.progress) out.reading = { plc: raw.progress.hmi, done: raw.progress.index, total: raw.progress.total }
+
+    if (raw.tickedUndoHmis) out.tickedUndoPlcs = raw.tickedUndoHmis
+    out.history = (raw.history ?? []).map((item) => ({
+      ...item,
+      sourcePlc: item.sourcePlc ?? item.source,
+
+      plcs: (item.panels ?? []).map((panel) => ({ plc: panel.hmi, canRollback: panel.canUndo })),
+    }))
+
+    if (raw.selectedRecord) {
+      out.selectedRecord = {
+        ...raw.selectedRecord,
+        sourcePlc: raw.selectedRecord.sourcePlc ?? raw.selectedRecord.source,
+        plcs: (raw.selectedRecord.panels ?? []).map((panel) => ({ plc: panel.hmi, canRollback: panel.canUndo })),
+      }
+    }
+
+    return out
+  }
 
   // The first screen is the one the engine is on; a window that was not opened yet knows no project, and the search
   // finds it, as the window did when it started. After a click the screen is kept in `screen`.
   const status = createLatest(
     () => props.session().key,
     (_key, signal) =>
-      read<Screen>(call("merge_action", { action: "win.status" }, { signal })).then(
-        (screen) =>
-          screen.state === "Start" && !screen.projectOpen && screen.isBusy !== true
-            ? read<Screen>(call("merge_action", { action: "win.search" }, { signal }))
-            : screen,
+      read<Screen>(call("merge_action", { action: act("win.status") }, { signal })).then(
+
+        (first) => {
+          const screen = normalize(first)
+
+          return screen.state === "Start" && !screen.projectOpen && screen.isBusy !== true
+            ? read<Screen>(call("merge_action", { action: act("win.search") }, { signal })).then(normalize)
+            : screen
+        },
       ),
   )
 
@@ -244,9 +346,9 @@ export default function Rollout(props: { session: () => MountedSession }) {
   const state = () => running()?.while ?? current()?.state ?? ""
 
   /** Puts a screen the engine answered with into view: the engine was reachable, so its undo offers may show again. */
-  const apply = (fresh: Screen) => {
+  const apply = (freshRaw: Screen) => {
     setUnknown(false)
-    setScreen(fresh)
+    setScreen(normalize(freshRaw))
   }
 
   /** Asks the engine for the screen again: the search on the start screen (nothing to lose there), else the
@@ -255,7 +357,7 @@ export default function Rollout(props: { session: () => MountedSession }) {
     setRunning(undefined)
     setLines([])
     setFailed(undefined)
-    void read<Screen>(call("merge_action", { action: state() === "Start" ? "win.search" : "win.status" }))
+    void read<Screen>(call("merge_action", { action: state() === "Start" ? act("win.search") : act("win.status") }))
       .then((fresh) => {
         apply(fresh)
         // The worker answers the status of a running job at once (win.status snapshot, see MergeRouter.Dispatch):
@@ -408,7 +510,7 @@ export default function Rollout(props: { session: () => MountedSession }) {
     setFailed(undefined)
 
     try {
-      apply(await read<Screen>(call("merge_action", { action, arguments: args })))
+      apply(await read<Screen>(call("merge_action", { action: act(action), arguments: args })))
     } catch (cause) {
       setFailed(message(cause))
     } finally {
@@ -428,7 +530,7 @@ export default function Rollout(props: { session: () => MountedSession }) {
    * either, the undo offers stay off until a refresh succeeds. */
   const recover = async () => {
     try {
-      apply(await read<Screen>(call("merge_action", { action: "win.status" })))
+      apply(await read<Screen>(call("merge_action", { action: act("win.status") })))
     } catch {
       setUnknown(true)
     }
@@ -437,12 +539,12 @@ export default function Rollout(props: { session: () => MountedSession }) {
   /** A copy or an undo: only after the user's yes, with the approval the RPC needs for a write. A failed one is
    * followed by a fresh read of the screen: the engine may have nothing left to undo, and the GUI must not keep
    * advertising an undo then. */
-  const write = async (tool: "merge_copy" | "merge_undo" | "merge_hmi_copy" | "merge_hmi_undo", confirmationAction: string, args: Args = {}) => {
+  const write = async (tool: "merge_copy" | "merge_undo", confirmationAction: string, args: Args = {}) => {
     try {
-      if (!(await approve(confirmationAction))) return
+      if (!(await approve(act(confirmationAction)))) return
       // waitSeconds 0: the tool answers with the job at once and the follow shows its progress live (the bar,
       // the lines, the stop). The default of 120 s would block here instead, with nothing on show.
-      const went = await start(() => read<Started>(call(tool, { yes: true, waitSeconds: 0, ...args }, { approve: true })), tool.includes("undo") ? "Undoing" : "Copying")
+      const went = await start(() => read<Started>(call(isHmi() ? tool.replace("merge_", "merge_hmi_") : tool, { yes: true, waitSeconds: 0, ...args }, { approve: true })), tool.includes("undo") ? "Undoing" : "Copying")
 
       // The write or its job failed: the screen on offer may claim an undo that has nothing to restore.
       if (!went) await recover()
@@ -496,10 +598,10 @@ export default function Rollout(props: { session: () => MountedSession }) {
         <div class="tia-row">
           <span class="tia-small tia-muted tia-grow">{ctx.t("rollout.kind")}</span>
           <div class="tia-tabs" role="tablist" style={{ flex: "0 1 auto" }}>
-            <button type="button" role="tab" aria-selected={current()?.copyKind === "Plcs"} class="tia-tab" onClick={() => void step("win.set_copy_kind", { kind: "Plcs" })}>
+            <button type="button" role="tab" aria-selected={kind() === "Plcs"} class="tia-tab" onClick={() => void switchKind("Plcs")}>
               {ctx.t("rollout.kind.plcs")}
             </button>
-            <button type="button" role="tab" aria-selected={current()?.copyKind === "HmiTags"} class="tia-tab" onClick={() => void step("win.set_copy_kind", { kind: "HmiTags" })}>
+            <button type="button" role="tab" aria-selected={kind() === "HmiTags"} class="tia-tab" onClick={() => void switchKind("HmiTags")}>
               {ctx.t("rollout.kind.hmi")}
             </button>
           </div>
@@ -526,12 +628,13 @@ export default function Rollout(props: { session: () => MountedSession }) {
           <Working_ screen={current} working={workingOf(state())} lines={lines} onStop={stop} />
         </Match>
         <Match when={state() === "Start"}>
-          <Start screen={current} openSettings={() => void start(() => read<Started>(call("merge_action", { action: "win.open_settings" })), "Reading")} read={() => void start(() => read<Started>(call("merge_action", { action: "win.read" })), "Reading")} />
+          <Start hmi={isHmi()} screen={current} openSettings={() => void start(() => read<Started>(call("merge_action", { action: "win.open_settings" })), "Reading")} read={() => void start(() => read<Started>(call("merge_action", { action: act("win.read") })), "Reading")} undo={() => void step(act("win.show_undo"))} />
         </Match>
         <Match when={state() === "Pick"}>
           <Pick
+            hmi={isHmi()}
             screen={current}
-            pick={(plc) => void step("win.pick", { plc })}
+            pick={(plc) => void step("win.pick", isHmi() ? { hmi: plc } : { plc })}
             compile={(plc) => void start(() => read<Started>(call("merge_action", { action: "win.compile", arguments: { plc } })), "Reading")}
             confirmBlocked={(plc) => void confirmBlocked(plc)}
             next={() => void step("win.next")}
@@ -541,13 +644,14 @@ export default function Rollout(props: { session: () => MountedSession }) {
         </Match>
         <Match when={state() === "Review"}>
           <Review
+            hmi={isHmi()}
             screen={current}
             object={(name, on) => void step("win.toggle_object", { name, on })}
-            target={(plc, on) => void step("win.toggle_target", { plc, on })}
+            target={(plc, on) => void step("win.toggle_target", isHmi() ? { hmi: plc, on } : { plc, on })}
             values={(on) => void step("win.set_value_checked", { on })}
             copy={(acceptIdentityRisk) => void write("merge_copy", "win.copy_confirmation", acceptIdentityRisk ? { acceptIdentityRisk: true } : {})}
-            checkSaved={() => void start(() => read<Started>(call("merge_action", { action: "win.check_saved" })), "Reading")}
-            readAgain={() => void start(() => read<Started>(call("merge_action", { action: "win.read_again" })), "Reading")}
+            checkSaved={() => void start(() => read<Started>(call("merge_action", { action: act("win.check_saved") })), "Reading")}
+            readAgain={() => void start(() => read<Started>(call("merge_action", { action: act("win.read_again") })), "Reading")}
             keep={(name) => void step("win.always_keep", { object: name })}
             leaveOut={(name) => void step("win.always_leave_out", { object: name })}
             copyAgain={(name) => void step("win.copy_again_from_now_on", { object: name })}
@@ -559,9 +663,10 @@ export default function Rollout(props: { session: () => MountedSession }) {
         </Match>
         <Match when={state() === "Undo"}>
           <Undo
+            hmi={isHmi()}
             screen={current}
             choose={(id) => void step("win.select_record", { planId: id })}
-            plc={(plc, on) => void step("win.toggle_undo_plc", { plc, on })}
+            plc={(plc, on) => void step("win.toggle_undo_plc", isHmi() ? { hmi: plc, on } : { plc, on })}
             undo={() => void write("merge_undo", "win.undo_confirmation", { planId: current()?.selectedRecord?.planId })}
             back={() => void step("win.new_copy")}
           />
@@ -600,11 +705,16 @@ export default function Rollout(props: { session: () => MountedSession }) {
 }
 
 /** Start: what the project is, and the first step. */
-function Start(props: { screen: () => Screen | undefined; openSettings: () => void; read: () => void }) {
+function Start(props: { hmi?: boolean; screen: () => Screen | undefined; openSettings: () => void; read: () => void; undo: () => void }) {
   const ctx = usePlugin<typeof definition>()
 
   return (
     <div class="tia-stack" data-testid="tia-rollout-start">
+      <Show when={props.screen()?.undoable}>
+        <ctx.ui.Button variant="ghost" onClick={props.undo}>
+          {ctx.t("rollout.start.undo")}
+        </ctx.ui.Button>
+      </Show>
       <Show when={props.screen()?.settingsNeeded}>
         <p class="tia-small">{ctx.t("rollout.start.settingsNeeded")}</p>
         <Show when={props.screen()?.settingsText}>
@@ -629,7 +739,7 @@ function Start(props: { screen: () => Screen | undefined; openSettings: () => vo
       </Show>
       <Show when={!props.screen()?.settingsNeeded && !props.screen()?.readRefusal}>
         <ctx.ui.Button variant="contrast" onClick={props.read}>
-          {ctx.t("rollout.start.read")}
+          {ctx.t(props.hmi ? "rollout.start.readHmi" : "rollout.start.read")}
         </ctx.ui.Button>
       </Show>
       <button type="button" class="tia-chip" aria-pressed={false} onClick={props.read}>
@@ -681,8 +791,10 @@ function Working_(props: { screen: () => Screen | undefined; working: Working; l
         <Show
           when={props.working === "Copying" && !props.screen()?.stopAsked}
           fallback={
-            <Show when={props.working !== "Reading"}>
-              <span class="tia-small tia-muted">{ctx.t("rollout.copying.stop")}…</span>
+            <Show when={props.working === "Copying"}>
+              <span class="tia-small tia-muted">
+                {ctx.t("rollout.copying.stopAsked")}
+              </span>
             </Show>
           }
         >
@@ -701,6 +813,8 @@ function Working_(props: { screen: () => Screen | undefined; working: Working; l
 /** Which PLC has the change. A PLC whose objects cannot all be read: click it to answer the engine's question
  * first (what it cannot read is left out of the copy), or compile it and read again. */
 function Pick(props: {
+  hmi?: boolean
+
   screen: () => Screen | undefined
   pick: (plc: string) => void
   /** Compiles the PLC in TIA Portal from Super Tia (win.compile), then the reading runs by itself. */
@@ -717,8 +831,8 @@ function Pick(props: {
 
   return (
     <div class="tia-stack" data-testid="tia-rollout-pick">
-      <h3 class="tia-title">{ctx.t("rollout.pick.title")}</h3>
-      <span class="tia-small tia-muted">{ctx.t("rollout.pick.candidates")}</span>
+      <h3 class="tia-title">{ctx.t(props.hmi ? "rollout.pick.titleHmi" : "rollout.pick.title")}</h3>
+      <span class="tia-small tia-muted">{ctx.t(props.hmi ? "rollout.pick.candidatesHmi" : "rollout.pick.candidates")}</span>
       <div class="tia-list" role="radiogroup">
         <For each={candidates()}>
           {(item) => {
@@ -775,6 +889,8 @@ function Pick(props: {
 
 /** What will change: the objects, the PLCs that get it, the value check and the copy. */
 function Review(props: {
+  hmi?: boolean
+
   screen: () => Screen | undefined
   object: (name: string, on: boolean) => void
   target: (plc: string, on: boolean) => void
@@ -867,6 +983,7 @@ function Review(props: {
                   <span class="tia-badge" data-tone="danger">{ctx.t("rollout.review.identityRisk.badge")}</span>
                 </Show>
               </button>
+              <Show when={!props.hmi}>
               <ctx.ui.Menu
                 trigger="button"
                 label={ctx.t("rollout.review.ruleMenu")}
@@ -882,12 +999,13 @@ function Review(props: {
                     : []),
                 ]}
               />
+              </Show>
               </div>
             )
           }}
         </For>
       </div>
-      <span class="tia-small tia-muted">{ctx.t("rollout.review.targets")}</span>
+      <span class="tia-small tia-muted">{ctx.t(props.hmi ? "rollout.review.targetsHmi" : "rollout.review.targets")}</span>
       <Show when={targets().some((item) => (item.notCompiled ?? 0) > 0)}>
         <span class="tia-faint tia-small">{ctx.t("rollout.review.compilesFirst")}</span>
       </Show>
@@ -1052,7 +1170,9 @@ function Result(props: {
 }
 
 /** Undo an earlier copy: choose it and the PLCs to put back. */
-function Undo(props: { screen: () => Screen | undefined; choose: (id: string) => void; plc: (plc: string, on: boolean) => void; undo: () => void; back: () => void }) {
+function Undo(props: {
+  hmi?: boolean
+ screen: () => Screen | undefined; choose: (id: string) => void; plc: (plc: string, on: boolean) => void; undo: () => void; back: () => void }) {
   const ctx = usePlugin<typeof definition>()
   const history = () => props.screen()?.history ?? []
   const selected = () => props.screen()?.selectedRecord
@@ -1093,7 +1213,7 @@ function Undo(props: { screen: () => Screen | undefined; choose: (id: string) =>
         </div>
       </Show>
       <Show when={selected()}>
-        <span class="tia-small tia-muted">{ctx.t("rollout.undo.plcs")}</span>
+        <span class="tia-small tia-muted">{ctx.t(props.hmi ? "rollout.undo.plcsHmi" : "rollout.undo.plcs")}</span>
         <div class="tia-row tia-wrap" style={{ gap: "6px" }}>
           <For each={selected()!.plcs}>
             {(item) => (
@@ -1106,7 +1226,7 @@ function Undo(props: { screen: () => Screen | undefined; choose: (id: string) =>
               >
                 {item.plc}
                 <Show when={!item.canRollback}>
-                  <span class="tia-faint"> ✓</span>
+                  <span class="tia-faint"> · {ctx.t("rollout.undo.unchanged")}</span>
                 </Show>
               </button>
             )}

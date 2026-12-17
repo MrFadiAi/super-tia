@@ -100,6 +100,10 @@ public sealed partial class WindowFlow
     private IReadOnlyList<string> _protectedProblems = Array.Empty<string>();
     /// <summary>The PLCs he unticked himself. Replaced and never changed in place, like <c>_userTicked</c>.</summary>
     private HashSet<string> _userUnticked = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The source PLC and reading of the last plan: Next keeps his ticks when both are unchanged.</summary>
+    private string? _plannedSource;
+    private string? _plannedSnapshotDir;
     private HashSet<string>? _tickedUndoPlcs;
     private IReadOnlyList<string> _checkedValues = Array.Empty<string>();
 
@@ -220,13 +224,16 @@ public sealed partial class WindowFlow
         if (IsBusy || Source == null || _snapshot == null) return;
         Run("Making the plan ...", () =>
         {
+            // Back from the review and Next again must keep what he ticked: the ticks survive when the same
+            // PLC of the same reading is planned again. A new pick or a fresh reading plans from scratch.
+            var same = string.Equals(Source.Plc, _plannedSource, StringComparison.OrdinalIgnoreCase) && string.Equals(_snapshot.Dir, _plannedSnapshotDir, StringComparison.OrdinalIgnoreCase);
             _family = FamilyOf(Source.Family);
             _history = new JournalImportHistory(_store.BackupsDir);
             _planCache = new PlanCache();
             ValueChecked = false;
             _checkedValues = Array.Empty<string>();
-            _userTicked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            _userUnticked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _userTicked = same ? _userTicked : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _userUnticked = same ? _userUnticked : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _untickedObjects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _allObjects = Array.Empty<CopyObject>();
             _protectedProblems = Array.Empty<string>();
@@ -240,6 +247,8 @@ public sealed partial class WindowFlow
             _untickedObjects = new HashSet<string>(MinorityObjects.Concat(_allObjects.Where(o => IsAlwaysLeftOut(o.Name)).Select(o => o.Name)),
                 StringComparer.OrdinalIgnoreCase);
             RefreshPlan();
+            _plannedSource = Source.Plc;
+            _plannedSnapshotDir = _snapshot.Dir;
             Notice = "";
             State = WindowState.Review;
         });
@@ -502,6 +511,13 @@ public sealed partial class WindowFlow
         Touch();
     }
 
+    /// <summary>Clears the value check when the value changes have moved since he ticked them: the switch then
+    /// shows unchecked again, because the tick counted for values that are no longer on offer.</summary>
+    private void ExpireValueCheck()
+    {
+        if (ValueChecked && !_checkedValues.SequenceEqual(ValueChanges, StringComparer.Ordinal)) ValueChecked = false;
+    }
+
     /// <summary>
     /// Puts an object on the protected list of its group for good (in the settings file) and makes a new plan:
     /// from now on it is never written, whatever differs in it.
@@ -594,6 +610,7 @@ public sealed partial class WindowFlow
             Name = o.Name, What = o.What, SourceVersionPlcs = o.SourceVersionPlcs, TargetVersionPlcs = o.TargetVersionPlcs
         }).ToList();
         Overview = CopyOverview.Make(_snapshot!, Source!.Plc, TickedTargetsInfo(), _family, Only(), _snapshot!.ProjectPath, Placeholder, _history, _planCache, NotAgain(), acceptUnreadableSource: _notCompiledAccepted);
+        ExpireValueCheck();
     }
 
     /// <summary>The plan as it is carried out: the ticked PLCs and ticked objects, with its own id.</summary>

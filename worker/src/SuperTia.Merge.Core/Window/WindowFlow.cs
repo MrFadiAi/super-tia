@@ -161,6 +161,27 @@ public sealed partial class WindowFlow
     /// <summary>An earlier copy that stopped in the middle of a PLC, or whose undo did not finish. Offered for undo at the start.</summary>
     public SyncRecord? InterruptedCopy { get; private set; }
 
+    /// <summary>
+    /// True when the project has earlier copies that can still be undone: the start screen then offers the
+    /// way there (a copy that failed halfway says to undo it — the way must be on the screen that says so).
+    /// Costs one directory listing; a store that cannot be read answers false.
+    /// </summary>
+    public bool HasUndoableCopies
+    {
+        get
+        {
+            if (!ProjectOpen || IsBusy) return false;
+            try
+            {
+                return _store.ListSyncs().Any(r => Project == null || PathUtil.SamePath(r.ProjectPath, Project!.ProjectPath));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+                return false;
+            }
+        }
+    }
+
     /// <summary>The project the settings belong to, by project file name; empty when the settings name none.</summary>
     public string SettingsProjectName => Path.GetFileName(Config.ProjectPath);
 

@@ -66,9 +66,35 @@ public static class MergeWriteTools
             ? MergeToolSupport.RunAsync(workerClient, "win.undo_last", new Dictionary<string, object?> { ["yes"] = yes }, tiaVersion, waitSeconds)
             : UndoEarlier(workerClient, planId, plc, yes, tiaVersion, waitSeconds);
 
+    /// <summary>
+    /// True when the flow is already on the undo screen with that record chosen: the user's ticks there are
+    /// the selection. A status that cannot be read answers false, so the choosing dance runs as before.
+    /// </summary>
+    private static async Task<bool> UndoScreenHolds(OpennessWorkerClient workerClient, string statusAction, string planId, int? tiaVersion)
+    {
+        try
+        {
+            var status = await workerClient.MergeAsync(statusAction, "{}", tiaVersion).ConfigureAwait(false);
+            if (status.StartsWith("Error:", StringComparison.OrdinalIgnoreCase)) return false;
+            using var doc = System.Text.Json.JsonDocument.Parse(status);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("state", out var state) || state.GetString() != "Undo") return false;
+            if (!root.TryGetProperty("selectedRecord", out var record) || record.ValueKind != System.Text.Json.JsonValueKind.Object) return false;
+            return record.TryGetProperty("planId", out var id) && id.GetString() == planId;
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException || ex is InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     private static async Task<string> UndoEarlier(OpennessWorkerClient workerClient, string planId, string? plc, bool yes, int? tiaVersion, int waitSeconds)
     {
-        // Choose the earlier copy and its PLCs first (undo confirmation is its own action), then undo.
+        // When the flow is already on the undo screen with that record chosen, its ticks ARE the selection:
+        // running show_undo and select_record again would throw the user's per-PLC ticks away and undo every
+        // PLC, although the question counted only the ticked ones. Only a flow elsewhere does the dance.
+        if (await UndoScreenHolds(workerClient, "win.status", planId, tiaVersion).ConfigureAwait(false))
+            return await MergeToolSupport.RunAsync(workerClient, "win.undo", new Dictionary<string, object?> { ["yes"] = yes }, tiaVersion, waitSeconds).ConfigureAwait(false);
         var chosen = await workerClient.MergeAsync("win.show_undo", "{}", tiaVersion).ConfigureAwait(false);
         if (chosen.StartsWith("Error:", StringComparison.OrdinalIgnoreCase)) return chosen;
         chosen = await workerClient.MergeAsync("win.select_record", MergeToolSupport.ArgsJson(new Dictionary<string, object?> { ["planId"] = planId }), tiaVersion).ConfigureAwait(false);
@@ -105,6 +131,9 @@ public static class MergeWriteTools
 
     private static async Task<string> HmiUndoEarlier(OpennessWorkerClient workerClient, string planId, string? hmi, bool yes, int? tiaVersion, int waitSeconds)
     {
+        // As the PLC undo: the live undo screen's ticks are the selection; only a flow elsewhere does the dance.
+        if (await UndoScreenHolds(workerClient, "hmi.status", planId, tiaVersion).ConfigureAwait(false))
+            return await MergeToolSupport.RunAsync(workerClient, "hmi.undo", new Dictionary<string, object?> { ["yes"] = yes }, tiaVersion, waitSeconds).ConfigureAwait(false);
         var chosen = await workerClient.MergeAsync("hmi.show_undo", "{}", tiaVersion).ConfigureAwait(false);
         if (chosen.StartsWith("Error:", StringComparison.OrdinalIgnoreCase)) return chosen;
         chosen = await workerClient.MergeAsync("hmi.select_record", MergeToolSupport.ArgsJson(new Dictionary<string, object?> { ["planId"] = planId }), tiaVersion).ConfigureAwait(false);

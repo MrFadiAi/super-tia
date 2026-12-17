@@ -38,7 +38,7 @@ public static class WindowScreens
             ("project", flow.Project), ("projects", flow.Projects), ("projectChoices", flow.ProjectChoices),
             ("projectOpen", flow.ProjectOpen), ("projectModified", flow.ProjectModified),
             ("settingsNeeded", flow.SettingsNeeded), ("settingsProjectName", flow.SettingsProjectName),
-            ("settingsInUseFrom", flow.SettingsInUseFrom),
+            ("settingsInUseFrom", flow.SettingsInUseFrom), ("undoable", flow.HasUndoableCopies),
             ("settingsText", flow.SettingsText), ("settingsFile", flow.Config.ConfigFilePath),
             ("stateDir", stateDir ?? (flow.Config.ConfigFilePath.Length > 0 ? flow.Config.ResolveStateDir() : "")),
             ("families", flow.Config.Families.Select(f => MergeJson.Model(("name", f.Name), ("plcNamePattern", f.PlcNamePattern),

@@ -280,6 +280,27 @@ public sealed partial class HmiFlow
 
     /// <summary>The earlier copies of HMI tags in this project, newest first.</summary>
     public IReadOnlyList<HmiRecord> HistoryOfProject { get; private set; } = Array.Empty<HmiRecord>();
+
+    /// <summary>
+    /// True when the project has earlier copies of HMI tags that can still be undone: the start screen then
+    /// offers the way there (an interrupted copy says to undo it — the way must be on the screen that says so).
+    /// </summary>
+    public bool HasUndoableCopies
+    {
+        get
+        {
+            if (!ProjectOpen || IsBusy) return false;
+            try
+            {
+                return Store.List(Project != null && Project.HasProject ? Project.ProjectPath : Config.ProjectPath)
+                    .Any(r => Project == null || PathUtil.SamePath(r.ProjectPath, Project.ProjectPath));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+                return false;
+            }
+        }
+    }
     public HmiRecord? SelectedRecord { get; private set; }
 
     /// <summary>The panels of the chosen earlier copy that are ticked to be put back.</summary>
