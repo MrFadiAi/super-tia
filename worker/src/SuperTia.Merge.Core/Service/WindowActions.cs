@@ -66,6 +66,7 @@ public static class WindowActions
         // find the running job and follow it.
         router.RegisterStatusScreen("win.status", () => WindowScreens.Progress(flow()));
         router.Register("win.set_copy_kind", (a, j) => { var f = flow(); f.SetCopyKind(a.String("kind") ?? ""); return Screen(); });
+        router.Register("win.forget_project", (a, j) => { MergeFolders.ForgetLastProject(); return MergeJson.Model(("forgotten", true)); });
         router.Register("win.tick_family", (a, j) => { var f = flow(); f.TickFamily(a.String("family") ?? "", a.Bool("on")); return Screen(); });
         router.Register("win.read_everything", (a, j) => { var f = flow(); f.ReadEverything = a.Bool("on"); return Screen(); });
 

@@ -625,7 +625,7 @@ export default function Rollout(props: { session: () => MountedSession }) {
       </Show>
       <Switch>
         <Match when={state() === "Reading" || state() === "Copying" || state() === "Undoing"}>
-          <Working_ screen={current} working={workingOf(state())} lines={lines} onStop={stop} />
+          <Working_ screen={current} working={workingOf(state())} lines={lines} onStop={stop} hmi={isHmi()} />
         </Match>
         <Match when={state() === "Start"}>
           <Start hmi={isHmi()} screen={current} openSettings={() => void start(() => read<Started>(call("merge_action", { action: "win.open_settings" })), "Reading")} read={() => void start(() => read<Started>(call("merge_action", { action: act("win.read") })), "Reading")} undo={() => void step(act("win.show_undo"))} />
@@ -750,7 +750,7 @@ function Start(props: { hmi?: boolean; screen: () => Screen | undefined; openSet
 }
 
 /** While a job runs: what it does, how far it is, what it said, and the way to stop a copy. */
-function Working_(props: { screen: () => Screen | undefined; working: Working; lines: () => readonly string[]; onStop: () => void }) {
+function Working_(props: { screen: () => Screen | undefined; working: Working; lines: () => readonly string[]; onStop: () => void; hmi?: boolean }) {
   const ctx = usePlugin<typeof definition>()
   const total = () => props.screen()?.jobTotal ?? 0
   const done = () => (props.screen()?.done ?? 0) + (props.screen()?.putBack ?? 0) + (props.screen()?.notDone ?? 0)
@@ -765,12 +765,13 @@ function Working_(props: { screen: () => Screen | undefined; working: Working; l
   return (
     <div class="tia-stack" data-testid="tia-rollout-working">
       <p class="tia-small" role="status">
-        {props.screen()?.stepLine ?? (props.working === "Reading" ? ctx.t("rollout.reading") : ctx.t("rollout.copying"))}
+        {props.screen()?.stepLine ?? (props.working === "Reading" ? ctx.t(props.hmi ? "rollout.readingHmi" : "rollout.reading") : ctx.t(props.hmi ? "rollout.copyingHmi" : "rollout.copying"))}
       </p>
       <Show when={props.working === "Reading" ? props.screen()?.reading : undefined}>
         {(reading) => (
           <p class="tia-small" role="status">
-            {ctx.t("rollout.reading.of", { plc: reading().plc ?? "", done: reading().done ?? 0, total: reading().total ?? 0 })}
+            {ctx.t(props.hmi ? "rollout.reading.ofHmi" : "rollout.reading.of", { plc: reading().plc ?? "", done: reading().done ?? 0, total: reading().total ?? 0 })
+            }
           </p>
         )}
       </Show>
@@ -785,7 +786,7 @@ function Working_(props: { screen: () => Screen | undefined; working: Working; l
       </div>
       <div class="tia-row tia-wrap">
         <span class="tia-small tia-muted tia-grow">
-          <Show when={props.working !== "Reading" && total() > 0}>{ctx.t("rollout.copying.step", { done: done(), total: total() })}</Show>
+          <Show when={props.working !== "Reading" && total() > 0}>{ctx.t(props.hmi ? "rollout.copying.stepHmi" : "rollout.copying.step", { done: done(), total: total() })}</Show>
           <Show when={props.screen()?.timeLeftText}> · {props.screen()?.timeLeftText}</Show>
         </span>
         <Show
@@ -793,13 +794,13 @@ function Working_(props: { screen: () => Screen | undefined; working: Working; l
           fallback={
             <Show when={props.working === "Copying"}>
               <span class="tia-small tia-muted">
-                {ctx.t("rollout.copying.stopAsked")}
+                {ctx.t(props.hmi ? "rollout.copying.stopAskedHmi" : "rollout.copying.stopAsked")}
               </span>
             </Show>
           }
         >
           <ctx.ui.Button size="small" variant="neutral" onClick={props.onStop}>
-            {ctx.t("rollout.copying.stop")}
+            {ctx.t(props.hmi ? "rollout.copying.stopHmi" : "rollout.copying.stop")}
           </ctx.ui.Button>
         </Show>
       </div>

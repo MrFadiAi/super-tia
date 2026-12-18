@@ -43,8 +43,10 @@ export default function Browser(props: { session: () => MountedSession; openPick
 
   const unbind = () => {
     const session = props.session()
+    // forget: the binding the app remembers goes too, so the panel, the chip and a new session all let go of
+    // the project (with only the session key cleared, status would keep answering with the remembered one).
     void api(session.server, session.location?.directory)
-      .binding(session.id, null)
+      .binding(session.id, null, true)
       .then(
         () => status.refresh(),
         (cause) => ctx.toast.show({ title: ctx.t("common.failed"), description: String(cause), variant: "error" }),

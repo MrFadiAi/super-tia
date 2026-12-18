@@ -158,7 +158,7 @@ const object = Schema.Record(Schema.String, Schema.Unknown)
  *   (for example `list_blocks`, `merge_status`, `browse_project_tree`) or one of Super Tia's own tools. A tool that
  *   writes needs `approve: true`, which the app gives only after the user answered its question.
  * - `settings`: replaces the settings; the answer is what is in use now.
- * - `binding`: binds the session to a project, or unbinds it with null.
+ * - `binding`: binds the session to a project, or unbinds it with null; `forget: true` also clears the binding the app remembers, so new sessions start unbound again.
  * - `rules`: the text of the global rules file; with `text`, that becomes the file's content.
  * - `presets`: the MCP presets and the secrets they can need.
  * - `presetAdd`: adds a preset (as the tool `tia_add_preset`).
@@ -191,7 +191,9 @@ export const Definition = Rpc.define({
       output: Schema.toStandardSchemaV1(Schema.Struct({ settings: Settings })),
     },
     binding: {
-      input: Schema.toStandardSchemaV1(Schema.Struct({ sessionID: Schema.String, binding: Schema.NullOr(Binding) })),
+      input: Schema.toStandardSchemaV1(
+        Schema.Struct({ sessionID: Schema.String, binding: Schema.NullOr(Binding), forget: Schema.optional(Schema.Boolean) }),
+      ),
       output: Schema.toStandardSchemaV1(Schema.Struct({ binding: Schema.NullOr(Binding) })),
     },
     rules: {

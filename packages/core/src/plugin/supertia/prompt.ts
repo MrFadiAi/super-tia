@@ -156,7 +156,9 @@ export const register = Effect.fn("SuperTia.prompt")(function* (
       // version/path and must land on the session's project, exactly like a chat tool call.
       if (!event.tool.startsWith(`${TIA_SERVER}_`)) return
       const bound = yield* binding(event.sessionID)
-      const version = bound?.tiaVersion ?? settings.defaultVersion()
+      // A session with no binding of its own reads the project the app remembers, as the app's calls do (parity).
+      const last = yield* Effect.map(ctx.storage.get(KEYS.lastBinding), SuperTiaSettings.binding)
+      const version = bound?.tiaVersion ?? last?.tiaVersion ?? settings.defaultVersion()
       const input = withVersion(event.input, version)
       const next = withOwnProjectPath(input, event.tool, bound)
       // The audit actor is the session id, injected here so the model cannot spoof it

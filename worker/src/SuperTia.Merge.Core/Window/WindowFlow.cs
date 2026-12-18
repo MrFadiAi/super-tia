@@ -327,6 +327,7 @@ public sealed partial class WindowFlow
             named = found.FirstOrDefault(p => p.HasProject && Config.ProjectPath.Length > 0 && PathUtil.SamePath(p.ProjectPath, Config.ProjectPath));
             Projects = found;
             Project = named ?? chosen;
+            MergeFolders.RememberProject(Project?.ProjectPath);
             var notice = Projects.Count == 0
                 ? "No TIA Portal is running. Open your project in TIA Portal, then click Search again."
                 : withProject.Count == 0 ? "TIA Portal is open, but no project is open. Open your project in TIA Portal, then click Search again." : "";
@@ -353,8 +354,9 @@ public sealed partial class WindowFlow
     {
         if (IsBusy) return;
         Project = ProjectChoices.FirstOrDefault(p => p.ProcessId == project.ProcessId && Same(p.ProjectPath, project.ProjectPath)) ?? project;
+        MergeFolders.RememberProject(Project?.ProjectPath);
         // The settings in use may be for the project that was chosen before: this one has a file of its own (set up
-        // or chosen before), or it is not set up.
+        // or chosen once before), or it is not set up.
         TakeSettingsOf(Project);
         // The line about an interrupted copy was that of the project of before: this project has its own, or none.
         Notice = WithInterrupted("");

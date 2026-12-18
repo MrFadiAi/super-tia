@@ -46,7 +46,7 @@ export function api(server: ServerRef, directory: string | undefined, signal?: A
     projectStatus: (tiaVersion: number) =>
       once(() => rpc.tool({ tool: "get_project_status", args: { tiaVersion } }, options)).then((answer) => data<{ project?: ProjectStatus }>(answer.text)?.project),
     settings: (settings: Settings) => once(() => rpc.settings({ settings }, options)),
-    binding: (sessionID: string, binding: Binding | null) => once(() => rpc.binding({ sessionID, binding }, options)),
+    binding: (sessionID: string, binding: Binding | null, forget?: boolean) => once(() => rpc.binding({ sessionID, binding, forget }, options)),
     /** The global rules file; with `text`, that becomes its content. */
     rules: (text?: string) => once(() => rpc.rules(text === undefined ? {} : { text }, options)),
     presets: () => once(() => rpc.presets({}, options)),

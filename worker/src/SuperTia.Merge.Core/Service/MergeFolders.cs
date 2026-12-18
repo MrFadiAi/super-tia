@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using SuperTia.Merge.Config;
 using SuperTia.Merge.Model;
 
@@ -51,6 +52,52 @@ public static class MergeFolders
 
     /// <summary>Root\&lt;key&gt;\settings.json.</summary>
     public static string SettingsFile(string? projectPath) => Path.Combine(ProjectFolder(projectPath), SettingsFileName);
+
+    /// <summary>Root\last-project.json: the project the last search found, so a restarted worker reconnects to it.</summary>
+    private static string LastProjectFile => Path.Combine(Root, "last-project.json");
+
+    private sealed class LastProjectPayload
+    {
+        public LastProjectPayload(string projectPath) => ProjectPath = projectPath;
+        public string ProjectPath { get; set; } = "";
+    }
+
+    /// <summary>
+    /// The project path of the last selection, so a restart of the worker seeds its first search with it and the
+    /// project comes back by itself (connect once). Empty when none is remembered or the file cannot be read.
+    /// </summary>
+    public static string LastProject()
+    {
+        try
+        {
+            var payload = JsonSerializer.Deserialize<LastProjectPayload>(File.ReadAllText(LastProjectFile));
+            return payload?.ProjectPath ?? "";
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException) { return ""; }
+    }
+
+    /// <summary>Remembers a project selection for the next start; a null or empty path keeps what is remembered.</summary>
+    public static void RememberProject(string? projectPath)
+    {
+        var path = (projectPath ?? "").Trim();
+        if (path.Length == 0) return;
+        try
+        {
+            Directory.CreateDirectory(Root);
+            File.WriteAllText(LastProjectFile, JsonSerializer.Serialize(new LastProjectPayload(path)));
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            // The memory is a convenience: its failure must never fail a selection.
+        }
+    }
+
+    /// <summary>Clears the remembered project ("Forget the project"); best effort, like the remembering.</summary>
+    public static void ForgetLastProject()
+    {
+        try { File.Delete(LastProjectFile); }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+    }
 
     /// <summary>
     /// The settings file of the project with that project file name (the rule of TiaMerge: settings belong to a

@@ -44,11 +44,17 @@ describe("Super Tia's RPC for the app", () => {
       const bound: Binding = { project: "Plant", tiaVersion: 18, plcDevices: ["PLC_1"] }
       expect(yield* rpc<{ binding: Binding | null }>(s, "binding", { sessionID: "ses_a", binding: bound })).toEqual({ binding: bound })
       expect((yield* rpc<Status>(s, "status", { sessionID: "ses_a" })).binding).toEqual(bound)
+      // A session without its own binding works with the one the app remembers (connect once).
+      expect((yield* rpc<Status>(s, "status", { sessionID: "ses_b" })).binding).toEqual(bound)
+      // Unbinding the session leaves the remembered one in effect, and the answer says so.
+      expect(yield* rpc<{ binding: Binding | null }>(s, "binding", { sessionID: "ses_a", binding: null })).toEqual({ binding: bound })
+      expect((yield* rpc<Status>(s, "status", { sessionID: "ses_a" })).binding).toEqual(bound)
+      // forget clears the memory too: no session steers from it any more (the disconnect of connect-once).
+      expect(yield* rpc<{ binding: Binding | null }>(s, "binding", { sessionID: "ses_a", binding: null, forget: true })).toEqual({ binding: null })
       expect((yield* rpc<Status>(s, "status", { sessionID: "ses_b" })).binding).toBeNull()
-      expect(yield* rpc<{ binding: Binding | null }>(s, "binding", { sessionID: "ses_a", binding: null })).toEqual({ binding: null })
-      expect((yield* rpc<Status>(s, "status", { sessionID: "ses_a" })).binding).toBeNull()
       // The app follows the changes of a session's binding through the event.
       expect(s.events.map((event) => [event.name, event.payload])).toEqual([
+        ["changed", { sessionID: "ses_a" }],
         ["changed", { sessionID: "ses_a" }],
         ["changed", { sessionID: "ses_a" }],
       ])
@@ -96,6 +102,13 @@ describe("Super Tia's RPC for the app", () => {
       yield* rpc<{ binding: Binding | null }>(s, "binding", { sessionID: "ses_a", binding: { project: "Plant", tiaVersion: 18 } })
       yield* rpc<Text>(s, "tool", { tool: "list_plcs", sessionID: "ses_a" })
       expect(s.workerCalls.at(-1)?.args).toEqual({ tiaVersion: 18 })
+      // An UNBOUND session rides on the binding the app remembers (connect once).
+      yield* rpc<Text>(s, "tool", { tool: "list_plcs", sessionID: "ses_b" })
+      expect(s.workerCalls.at(-1)?.args).toEqual({ tiaVersion: 18 })
+      // forget clears the memory: the unbound session falls to the default version again.
+      yield* rpc<{ binding: Binding | null }>(s, "binding", { sessionID: "ses_a", binding: null, forget: true })
+      yield* rpc<Text>(s, "tool", { tool: "list_plcs", sessionID: "ses_b" })
+      expect(s.workerCalls.at(-1)?.args).toEqual({ tiaVersion: 16 })
       // What the call names stays; the tools that look at every version take none.
       yield* rpc<Text>(s, "tool", { tool: "list_plcs", sessionID: "ses_a", args: { tiaVersion: 21, plcName: "PLC_1" } })
       expect(s.workerCalls.at(-1)?.args).toEqual({ tiaVersion: 21, plcName: "PLC_1" })

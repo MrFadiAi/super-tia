@@ -100,7 +100,9 @@ export const register = Effect.fn("SuperTia.rpc")(function* (
     Effect.gen(function* () {
       if (input.args?.tiaVersion !== undefined || EVERY_VERSION.has(input.tool)) return input.args ?? {}
       const bound = input.sessionID ? SuperTiaSettings.binding(yield* ctx.storage.get(KEYS.binding(input.sessionID))) : undefined
-      return withVersion(input.args ?? {}, bound?.tiaVersion ?? (yield* settings()).defaultVersion)
+      // A session with no binding of its own works with the one the app remembers, until it is forgotten.
+      const last = SuperTiaSettings.binding(yield* ctx.storage.get(KEYS.lastBinding))
+      return withVersion(input.args ?? {}, bound?.tiaVersion ?? last?.tiaVersion ?? (yield* settings()).defaultVersion)
     })
 
   /** What a call answered; "Error: ..." when it was refused or failed, as the agent reads that too. */
@@ -162,7 +164,10 @@ export const register = Effect.fn("SuperTia.rpc")(function* (
                 }
               : {}),
             settings: yield* settings(),
-            binding: (input.sessionID ? SuperTiaSettings.binding(yield* ctx.storage.get(KEYS.binding(input.sessionID))) : undefined) ?? null,
+            binding:
+              (input.sessionID ? SuperTiaSettings.binding(yield* ctx.storage.get(KEYS.binding(input.sessionID))) : undefined)
+              ?? SuperTiaSettings.binding(yield* ctx.storage.get(KEYS.lastBinding))
+              ?? null,
           }
         }),
       ),
@@ -174,8 +179,14 @@ export const register = Effect.fn("SuperTia.rpc")(function* (
           return { settings: yield* settings() }
         }),
       ),
-      binding: guarded((input: { sessionID: string; binding: Supertia.Binding | null }) =>
+      binding: guarded((input: { sessionID: string; binding: Supertia.Binding | null; forget?: boolean }) =>
         Effect.gen(function* () {
+          // A malformed id is refused like the branding of session() treats one, so a caller cannot reach a
+          // reserved key: "binding:last" is the app's own memory, never a session's.
+          if (!/^ses_[A-Za-z0-9]+$/.test(input.sessionID))
+          {
+            return yield* Effect.fail(new Error("The session id must look like ses_ plus letters and digits."))
+          }
           // The app names the project and devices itself, so this path validates like tia_bind does:
           // a version that is not a TIA Portal version or an empty project name must be refused, or a
           // binding that the tools would reject sits in storage steering tool calls.
@@ -184,12 +195,22 @@ export const register = Effect.fn("SuperTia.rpc")(function* (
             return yield* Effect.fail(new Error("The binding needs a TIA Portal version such as 16, 18 or 21 and a project name that is not empty."))
           }
           const key = KEYS.binding(input.sessionID)
-          if (input.binding) yield* ctx.storage.set(key, input.binding)
-          else yield* ctx.storage.remove(key)
+          if (input.binding) {
+            yield* ctx.storage.set(key, input.binding)
+            // The binding becomes what the app remembers: new sessions continue with it, until forgotten.
+            yield* ctx.storage.set(KEYS.lastBinding, input.binding)
+          } else {
+            yield* ctx.storage.remove(key)
+            // forget is the "disconnect it" of the user: the memory goes too, so nothing steers new sessions.
+            if (input.forget === true) yield* ctx.storage.remove(KEYS.lastBinding)
+          }
           // A fresh binding (or none) is a new scope: a stale focus warning must never contradict it.
           yield* ctx.storage.remove(KEYS.focusNote(input.sessionID))
           yield* events.publish({ sessionID: input.sessionID })
-          return { binding: SuperTiaSettings.binding(yield* ctx.storage.get(key)) ?? null }
+          return {
+            binding:
+              (SuperTiaSettings.binding(yield* ctx.storage.get(key)) ?? (input.forget !== true ? SuperTiaSettings.binding(yield* ctx.storage.get(KEYS.lastBinding)) : undefined)) ?? null,
+          }
         }),
       ),
       rules: guarded((input: { text?: string }) =>

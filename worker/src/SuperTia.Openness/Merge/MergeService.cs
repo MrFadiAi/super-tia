@@ -35,7 +35,8 @@ public sealed class MergeService
     {
         // Before a project is known the flow works with no settings and a state folder of its own; the settings of
         // the open project are taken by Search (TakeSettingsOf), and a project set up here gets a folder of its own.
-        var config = new TiaMergeConfig();
+        // The last remembered project seeds the first search: connect once — a restarted worker reconnects by itself.
+        var config = new TiaMergeConfig { ProjectPath = MergeFolders.LastProject() };
         _windowRefusals = new MergeEngineRecorder(new TiaEngine(config.Sync, Log));
         _hmiRefusals = new MergeEngineRecorder(new TiaHmiEngine(Log));
         _window = new WindowFlow(_windowRefusals, config, MergeFolders.BootstrapStateDir, () => new PlanStore(StateDir()).NewPlanId(), Log)

@@ -221,6 +221,7 @@ public sealed partial class HmiFlow
             var withProject = found.Where(p => p.HasProject).ToList();
             var withWindow = withProject.Where(p => p.WithUserInterface).ToList();
             Project = named ?? (withProject.Count == 1 ? withProject[0] : withWindow.Count == 1 ? withWindow[0] : withProject.FirstOrDefault());
+            MergeFolders.RememberProject(Project?.ProjectPath);
             var notice = Projects.Count == 0
                 ? "No TIA Portal is running. Open your project in TIA Portal, then click Search again."
                 : withProject.Count == 0 ? "TIA Portal is open, but no project is open. Open your project in TIA Portal, then click Search again." : "";
@@ -251,6 +252,7 @@ public sealed partial class HmiFlow
     {
         if (IsBusy) return;
         Project = ProjectChoices.FirstOrDefault(p => p.ProcessId == project.ProcessId && PathUtil.SamePath(p.ProjectPath, project.ProjectPath)) ?? project;
+        MergeFolders.RememberProject(Project?.ProjectPath);
         Notice = Notice.StartsWith("The copy of HMI tags", StringComparison.Ordinal) ? "" : Notice;
         Error = "";
         Touch();

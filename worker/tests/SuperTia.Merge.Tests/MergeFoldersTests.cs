@@ -22,6 +22,37 @@ public class MergeFoldersTests
     }
 
     [Fact]
+    public void The_last_project_is_empty_when_none_is_remembered()
+    {
+        using var root = new Root();
+        Assert.Equal("", MergeFolders.LastProject());
+    }
+
+    [Fact]
+    public void The_last_project_round_trips_and_survives_a_new_read()
+    {
+        using var root = new Root();
+        MergeFolders.RememberProject(@"D:\Projects\A.ap18");
+        Assert.Equal(@"D:\Projects\A.ap18", MergeFolders.LastProject());
+        // Another selection overwrites; null and empty keep what is remembered.
+        MergeFolders.RememberProject(@"D:\Projects\B.ap18");
+        Assert.Equal(@"D:\Projects\B.ap18", MergeFolders.LastProject());
+        MergeFolders.RememberProject(null);
+        Assert.Equal(@"D:\Projects\B.ap18", MergeFolders.LastProject());
+        MergeFolders.RememberProject("");
+        Assert.Equal(@"D:\Projects\B.ap18", MergeFolders.LastProject());
+    }
+
+    [Fact]
+    public void A_corrupt_last_project_file_reads_as_empty()
+    {
+        using var root = new Root();
+        Directory.CreateDirectory(MergeFolders.Root);
+        File.WriteAllText(Path.Combine(MergeFolders.Root, "last-project.json"), "not json at all");
+        Assert.Equal("", MergeFolders.LastProject());
+    }
+
+    [Fact]
     public void The_key_is_the_project_name_a_dash_and_eight_lower_case_hex_characters()
     {
         var key = MergeFolders.Key(@"D:\Projects\PLATVORMSTELLING.ap18");

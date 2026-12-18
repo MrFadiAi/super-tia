@@ -101,12 +101,21 @@ export function Picker(props: {
 
   // The session's title lands in storage when the session is created, so one guarded read is enough; the
   // dialog works without it (the note stays hidden) when the read fails or there is no session to bind.
+  const [bound, setBound] = createSignal(false)
+
+  // The session's title lands in storage when the session is created, so one guarded read is enough; the
+  // dialog works without it (the note stays hidden) when the read fails or there is no session to bind.
   if (props.sessionID) {
     void Promise.resolve(props.server.client.session.get({ sessionID: props.sessionID }))
       .then((found) => {
         if (alive && found.title) setBindsTitle(found.title)
       })
       .catch(() => {})
+    // Whether the app remembers a binding for this session (its own, or the one it remembers across sessions):
+    // the footer offers "Forget" then, the "disconnect" of connect-once.
+    void api(props.server, props.directory).status(props.sessionID).then((found) => {
+      if (alive) setBound(found?.binding != null)
+    }).catch(() => {})
   }
 
   onCleanup(() => {
@@ -416,6 +425,27 @@ export function Picker(props: {
     }
   }
 
+  /** The "disconnect" of connect-once: the session's binding goes, and the memory across sessions goes too —
+   * new sessions start unbound again until a project is picked once more. */
+  const forget = async () => {
+    if (!props.sessionID) return
+    setBusy(true)
+    setSaid(undefined)
+
+    try {
+      await api(props.server, props.directory).binding(props.sessionID, null, true)
+      // The roll-out engine keeps its own memory of the project (the reconnect after a restart): it goes too.
+      // Best effort: a worker that is not running now has nothing remembered that survives its next start.
+      await api(props.server, props.directory).tool("merge_action", { action: "win.forget_project" }, { approve: true }).catch(() => {})
+      setBound(false)
+      setSaid({ text: ctx.t("picker.forgot") })
+    } catch (cause) {
+      setSaid({ text: message(cause), failed: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const working = () => busy() || !!asking()
 
   return (
@@ -442,6 +472,11 @@ export function Picker(props: {
           <ctx.ui.Button variant="ghost" onClick={() => void scan()} disabled={working()} busy={scanning()}>
             {ctx.t("picker.look")}
           </ctx.ui.Button>
+          <Show when={props.sessionID && bound()}>
+            <ctx.ui.Button variant="ghost" onClick={() => void forget()} disabled={working()}>
+              {ctx.t("picker.forget")}
+            </ctx.ui.Button>
+          </Show>
           {/* While the devices are read, starting is still allowed when nothing is ticked: an unticked binding
               works on every device of the project (the note above says so), so the walk must not hold the user.
               Only ticks that a running walk may make stale hold the button. */}

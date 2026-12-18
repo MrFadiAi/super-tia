@@ -268,6 +268,9 @@ export const register = Effect.fn("SuperTia.tools")(function* (
           const binding = bindingOf(input)
           if (typeof binding === "string") return text("Error: " + binding)
           yield* ctx.storage.set(SuperTiaSettings.KEYS.binding(context.sessionID), binding)
+          // The binding becomes what the app remembers too, as the picker's binding does: a session with none
+          // of its own reads this project (connect once), until the user forgets it.
+          yield* ctx.storage.set(SuperTiaSettings.KEYS.lastBinding, binding)
           // A fresh binding is a new scope: a stale focus warning must never contradict it.
           yield* ctx.storage.remove(SuperTiaSettings.KEYS.focusNote(context.sessionID))
           const probe = binding.projectPath
@@ -294,6 +297,8 @@ export const register = Effect.fn("SuperTia.tools")(function* (
           const key = SuperTiaSettings.KEYS.binding(context.sessionID)
           const known = SuperTiaSettings.binding(yield* ctx.storage.get(key))
           yield* ctx.storage.remove(key)
+          // forget: the app-wide memory goes too, so nothing steers new sessions (as the panel's Unbind does).
+          yield* ctx.storage.remove(SuperTiaSettings.KEYS.lastBinding)
           yield* ctx.storage.remove(SuperTiaSettings.KEYS.focusNote(context.sessionID))
           return text(unboundText(known))
         }).pipe(Effect.mapError((error) => failure("Could not remove the binding", error))),

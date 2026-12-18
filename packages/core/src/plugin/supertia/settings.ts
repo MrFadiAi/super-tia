@@ -19,6 +19,8 @@ export const INITIAL: Settings = {
 export const KEYS = {
   settings: "settings",
   binding: (sessionID: string) => `binding:${sessionID}`,
+  /** The binding the app remembers across sessions: a session without its own uses it, until the user forgets it. */
+  lastBinding: "binding:last",
   policy: "policy",
   focusNote: (sessionID: string) => `focusNote:${sessionID}`,
 } as const

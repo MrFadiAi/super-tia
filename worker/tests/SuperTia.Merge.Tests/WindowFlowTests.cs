@@ -1,6 +1,7 @@
 using SuperTia.Merge.Config;
 using SuperTia.Merge.Model;
 using SuperTia.Merge.Planning;
+using SuperTia.Merge.Service;
 using SuperTia.Merge.Window;
 
 namespace SuperTia.Merge.Tests;
@@ -285,6 +286,53 @@ public partial class WindowFlowTests
         Assert.Equal(WindowState.Start, rig.Flow.State);
         Assert.False(rig.Flow.IsBusy);
         Assert.Equal("", rig.Flow.Notice);
+    }
+
+    // ---- connect once --------------------------------------------------------------------------------
+
+    private sealed class RememberedRoot : IDisposable
+    {
+        private readonly string _before = MergeFolders.Root;
+        public TempDir Dir { get; } = new();
+
+        public RememberedRoot() => MergeFolders.Root = Path.Combine(Dir.Path, "rollout");
+
+        public void Dispose()
+        {
+            MergeFolders.Root = _before;
+            Dir.Dispose();
+        }
+    }
+
+    /// <summary>A fresh worker seeds its first search with the remembered project (connect once).</summary>
+    internal static TiaMergeConfig Seeded(string path) => new() { ProjectPath = path };
+
+    [Fact]
+    public void A_seeded_search_picks_a_different_single_open_project_and_remembers_it()
+    {
+        using var remembered = new RememberedRoot();
+        MergeFolders.RememberProject(@"D:\Old\REMEMBERED.ap18");
+        // The remembered project is not open; another one is, and it is the only one.
+        using var rig = new Rig(Seeded(@"D:\Old\REMEMBERED.ap18"), AllTheSame);
+        rig.Flow.Search();
+        Assert.Equal(Project, rig.Flow.Project!.ProjectPath);
+        Assert.Equal(Project, MergeFolders.LastProject());
+        Assert.Equal(WindowState.Start, rig.Flow.State);
+    }
+
+    [Fact]
+    public void A_seeded_search_with_nothing_open_keeps_the_memory()
+    {
+        using var remembered = new RememberedRoot();
+        MergeFolders.RememberProject(@"D:\Old\REMEMBERED.ap18");
+        using var rig = new Rig(Seeded(@"D:\Old\REMEMBERED.ap18"), AllTheSame);
+        // TIA Portal runs with no project open: every attempt answers the same nothing.
+        rig.Engine.Projects.Clear();
+        rig.Engine.Projects.Add(Portal(1, ""));
+        rig.Flow.Search();
+        Assert.Null(rig.Flow.Project);
+        Assert.Equal(@"D:\Old\REMEMBERED.ap18", MergeFolders.LastProject());
+        Assert.Equal(WindowState.Start, rig.Flow.State);
     }
 
     [Fact]

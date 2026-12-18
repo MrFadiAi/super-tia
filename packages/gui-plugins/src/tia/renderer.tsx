@@ -1,7 +1,7 @@
 import { lazy, onCleanup, Suspense } from "solid-js"
 import { CodeBlockAction, Command, createKeyed, type IconName, MenuItem, Panel, type PanelTab, SettingsPage, Slot, Style, type Plugin, TitlebarItem } from "@opencode/plugin/gui"
 import { BuiltinSlot, onIdle } from "@opencode/plugin/gui/builtin"
-import { ready } from "./api"
+import { api, ready } from "./api"
 import { createBlockStore } from "./code-store"
 import { openPicker } from "./picker"
 import { target } from "./state"
@@ -177,8 +177,10 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // The mark of Super Tia in the top bar, on every screen: one click to the project picker.
   ctx.add(TitlebarItem, () => ({ id: "tia", label: ctx.t("nav.open"), icon: ctx.icons.tia, run: () => void openPicker(ctx) }))
 
-  // Every piece of work begins with a project, so the picker opens by itself when the app starts: once per start,
-  // once the server is connected and its TIA plugin loaded (calls made earlier fail).
+  // Every piece of work begins with a project, so the picker opens by itself when the app starts — but only when
+  // nothing is remembered: a remembered binding (connect once) means the app is already connected to a project,
+  // and a forgotten one means the user said so. Once per start, once the server is connected and its TIA plugin
+  // loaded (calls made earlier fail).
   let started = false
   createKeyed(
     () => {
@@ -192,8 +194,18 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       if (started || !server || !ctx.stores.start.value?.picker) return
       started = true
 
-      // A server that just started loads its plugins in the background: the picker opens once the TIA one answers.
-      void ready(server, undefined).then(() => openPicker(ctx))
+      // A server that just started loads its plugins in the background: the picker opens once the TIA one answers,
+      // and stays closed when a binding is remembered (connect once, disconnect on request).
+      void ready(server, undefined)
+        .then(async () => {
+          const known = await api(server, undefined).status()
+
+          return known?.binding != null
+        })
+        .then((remembered) => {
+          if (!remembered) openPicker(ctx)
+        })
+        .catch(() => openPicker(ctx))
     },
   )
 
