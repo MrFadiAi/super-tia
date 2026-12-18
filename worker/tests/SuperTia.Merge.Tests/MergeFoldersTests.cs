@@ -5,6 +5,7 @@ using SuperTia.Merge.Service;
 namespace SuperTia.Merge.Tests;
 
 /// <summary>Where Super Tia keeps the state of a project: one folder per project, keyed by its name and path (decision 3 of the port).</summary>
+[Collection("merge-folders")]
 public class MergeFoldersTests
 {
     private sealed class Root : IDisposable

@@ -9,7 +9,10 @@ namespace SuperTia.Merge.Tests;
 /// <summary>
 /// A PLC engineer who clicks and never types: the course of the window, with a fake TIA Portal.
 /// Part 1: the engine, the start, the reading, and which PLC has the change.
+/// In the "merge-folders" collection: its connect-once tests swap the static MergeFolders.Root and must not
+/// run in parallel with the MergeFoldersTests that swap the same static.
 /// </summary>
+[Collection("merge-folders")]
 public partial class WindowFlowTests
 {
     private const string Project = @"D:\Proj\Test.ap18";

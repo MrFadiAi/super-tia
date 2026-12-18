@@ -11,8 +11,10 @@ namespace SuperTia.Merge.Tests;
 /// <summary>
 /// The win.* actions over the flow, with the fake TIA Portal of the window tests: the screen models the actions
 /// return, a copy with and without yes, a refusal, a stop between two PLCs, and the settings of a new project in
-/// their own folder.
+/// their own folder. In the "merge-folders" collection: it swaps the static MergeFolders.Root and must not run
+/// in parallel with the other classes that swap the same static.
 /// </summary>
+[Collection("merge-folders")]
 public class MergeWindowActionsTests
 {
     private const string Project = @"D:\Proj\Test.ap18";

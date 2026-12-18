@@ -2,7 +2,9 @@ namespace SuperTia.Merge.Hmi;
 
 /// <summary>
 /// What the copy and the undo do on one panel. The real one talks to TIA Portal (TiaMerge.Openness); a test fakes it.
-/// Everything is done by the name of a tag, so that a panel holds no objects of TIA Portal.
+/// Everything is done by the name of a tag; the real panel keeps the TIA Portal objects it makes or touches
+/// inside itself, so no name is looked up twice and a fresh tag table is used through its object, never by name
+/// (on this TIA Portal a fresh table never becomes findable by name).
 /// </summary>
 public interface IHmiPanel
 {

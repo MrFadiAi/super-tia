@@ -33,7 +33,9 @@ public static class HmiWriter
     /// What changed on the panel since the reading, where the copy touches it: its connections, and the tags the
     /// copy makes (they must not be there yet) or changes (they must be as before). Null when nothing did.
     /// The other tags of the panel are not read again: the copy does not write them, and reading a whole panel
-    /// takes 20 seconds.
+    /// takes 20 seconds. The tags are taken from ONE enumeration of the panel's tags: a by-name find per
+    /// operation cost a COM round trip each and made this check take 2.5 minutes over 23 panels
+    /// (measured 2026-12-18); from one pass it costs seconds.
     /// </summary>
     public static string? WhatChangedSince(HmiSoftwareHandle hmi, HmiPlanTarget target)
     {
@@ -42,18 +44,36 @@ public static class HmiWriter
             connections.Connections.Add(new HmiConnectionInfo { Name = connection.Name ?? "", Partner = connection.Partner ?? "", Station = connection.Station ?? "" });
         if (HmiFingerprint.Connections(connections) != target.ConnectionsFingerprint)
             return "its connections are not those of the reading: " + string.Join(", ", connections.Connections.Select(c => c.Name + " (" + c.Partner + ")"));
-        var panel = new HmiPanel(hmi.Software);
+        // One enumeration of the panel's tags instead of a COM find per operation. A tag is never looked
+        // up by name again: created tags must be ABSENT (a membership check on the map) and changed tags
+        // are read straight from the map.
+        var tags = new Dictionary<string, HmiTag>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (HmiTag tag in hmi.Software.Tags)
+            {
+                var name = tag.Name ?? "";
+                if (!tags.ContainsKey(name)) tags[name] = tag;
+            }
+        }
+        catch (Exception ex) { throw HmiPanel.Translate(ex); }
+
+        HmiTagInfo ReadNow(HmiTag tag)
+        {
+            try { return HmiReader.ReadTag(tag); }
+            catch (Exception ex) { throw HmiPanel.Translate(ex); }
+        }
+
         foreach (var operation in target.Operations)
         {
-            var tag = panel.FindTag(operation.Name);
             if (operation.Create)
             {
-                if (tag != null) return "the tag " + operation.Name + " is on the panel now";
+                if (tags.ContainsKey(operation.Name)) return "the tag " + operation.Name + " is on the panel now";
                 continue;
             }
-            if (tag == null) return "the tag " + operation.Name + " is not on the panel any more";
+            if (!tags.TryGetValue(operation.Name, out var tag)) return "the tag " + operation.Name + " is not on the panel any more";
             if (operation.Before == null) return "the tag " + operation.Name + " has no state of the reading";
-            var differences = HmiTagCompare.Differences(operation.Before, tag, operation.Before.Connection);
+            var differences = HmiTagCompare.Differences(operation.Before, ReadNow(tag), operation.Before.Connection);
             if (differences.Count > 0)
                 return "the tag " + operation.Name + " is not as it was read: " + string.Join(", ", differences.Select(d =>
                     d.Property + " is '" + d.Old + "' instead of '" + d.New + "'"));

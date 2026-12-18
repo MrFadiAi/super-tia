@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SuperTia.Merge.Config;
 using SuperTia.Merge.Hmi;
+using SuperTia.Merge.Service;
 using SuperTia.Merge.Window;
 
 namespace SuperTia.Merge.Tests;
@@ -8,7 +9,10 @@ namespace SuperTia.Merge.Tests;
 /// <summary>
 /// The course of the window for HMI tags, with a fake TIA Portal. The reading is the one of HmiTestData.Project():
 /// 01A and 02A have the tags A to F and the internal tag T; 03B and 06A lack T.
+/// In the "merge-folders" collection: HmiFlow.Search/SelectProject remember the project (connect once), so the
+/// rig swaps the static MergeFolders.Root and the class runs serialized with the other Root-swapping classes.
 /// </summary>
+[Collection("merge-folders")]
 public class HmiFlowTests
 {
     private const string Project = @"D:\Proj\Test.ap18";
@@ -125,11 +129,15 @@ public class HmiFlowTests
     internal sealed class Rig : IDisposable
     {
         private readonly TempDir _dir = new();
+        // The flow remembers the project in MergeFolders (connect once); the rig swaps the static Root so the
+        // tests never write the memory of the real worker folder.
+        private readonly string _rootBefore = MergeFolders.Root;
         internal readonly FakeHmiEngine Engine = new();
         internal readonly HmiFlow Flow;
 
         internal Rig(bool modified = false, TiaMergeConfig? config = null)
         {
+            MergeFolders.Root = Path.Combine(_dir.Path, "rollout");
             Engine.Projects.Add(new OpenProject(1, @"C:\Program Files\Siemens\Automation\Portal V18\Siemens.Automation.Portal.exe", true, Project));
             Engine.Modified = modified;
             var serial = 0;
@@ -139,7 +147,11 @@ public class HmiFlowTests
 
         internal static TiaMergeConfig Settings() => new() { ProjectPath = Project, Families = { WindowRulesTests.Family() } };
         internal string StateDir => Path.Combine(_dir.Path, "state");
-        public void Dispose() => _dir.Dispose();
+        public void Dispose()
+        {
+            MergeFolders.Root = _rootBefore;
+            _dir.Dispose();
+        }
     }
 
     /// <summary>Search takes the settings of the found project (the delegate the service hands the flow), so a

@@ -167,7 +167,7 @@ internal static class HmiTagOps
         var mergePanel = new HmiPanel(panel.Software);
         mergePanel.CreateTag(request.Name!, table);
         mergePanel.MakeLike(request.Name!, wanted);
-        return ReadBack(request, panel, "created", wanted);
+        return ReadBack(request, mergePanel, "created", wanted);
     }
 
     private static WorkerResponse UpdateTag(WorkerRequest request, HmiSoftwareHandle panel, HmiTagGate.PanelContext gate, HmiTagInfo current)
@@ -180,7 +180,7 @@ internal static class HmiTagOps
             request.Scope, request.AcquisitionMode, request.AcquisitionCycle, request.Comment);
         var mergePanel = new HmiPanel(panel.Software);
         mergePanel.MakeLike(request.Name!, wanted);
-        return ReadBack(request, panel, "updated", wanted);
+        return ReadBack(request, mergePanel, "updated", wanted);
     }
 
     /// <summary>
@@ -202,11 +202,11 @@ internal static class HmiTagOps
         });
     }
 
-    private static WorkerResponse ReadBack(WorkerRequest request, HmiSoftwareHandle panel, string what, HmiTagInfo wanted)
+    private static WorkerResponse ReadBack(WorkerRequest request, HmiPanel mergePanel, string what, HmiTagInfo wanted)
     {
-        var fresh = HmiReader.FindTag(panel.Software, request.Name!);
-        if (fresh is null) return Fail("The tag is not on the panel any more after the write; read the panel again.");
-        var readBack = HmiReader.ReadTag(fresh);
+        // Through the adapter, not by name: the adapter made or touched this tag, so it is already in hand.
+        var readBack = mergePanel.FindTag(request.Name!);
+        if (readBack is null) return Fail("The tag is not on the panel any more after the write; read the panel again.");
         var remaining = SuperTia.Merge.Hmi.HmiTagCompare.Differences(readBack, wanted, wanted.Connection).ToList();
         return Ok(new
         {

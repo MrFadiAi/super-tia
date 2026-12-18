@@ -64,6 +64,24 @@ public static class HmiInventory
     public static HmiSoftwareHandle Find(TiaSession session, string deviceName) =>
         Find(session.Project, deviceName, session.Log);
 
+    /// <summary>
+    /// The panels with the given device names, from ONE walk over the project's devices: a walk per panel
+    /// re-enumerated the whole device tree per job (measured 2026-12-18: 24 walks per copy). Order follows the
+    /// names; a <see cref="WindowException"/> when a name has no panel.
+    /// </summary>
+    public static List<HmiSoftwareHandle> Find(TiaSession session, IEnumerable<string> deviceNames)
+    {
+        var byName = Find(session).ToDictionary(h => h.DeviceName, StringComparer.OrdinalIgnoreCase);
+        var handles = new List<HmiSoftwareHandle>();
+        foreach (var name in deviceNames)
+        {
+            if (!byName.TryGetValue(name, out var handle))
+                throw new WindowException("This project has no HMI named '" + name + "' any more. Read the HMIs again.");
+            handles.Add(handle);
+        }
+        return handles;
+    }
+
     /// <summary>The panel with a device name; a <see cref="WindowException"/> when the project has none.</summary>
     public static HmiSoftwareHandle Find(Project project, string deviceName, Action<string>? log = null)
     {

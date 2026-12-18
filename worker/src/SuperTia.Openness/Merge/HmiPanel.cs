@@ -12,84 +12,124 @@ namespace SuperTia.Openness.Merge;
 /// <see cref="HmiPanelException"/>: a refusal of this tag or this panel, or (PortalGone) a TIA Portal that
 /// stopped answering. Of a tag never its attribute list and of a connection never its driver properties: each
 /// made a headless TIA Portal crash.
+/// The panel keeps every TIA Portal object it makes or touches (made tag tables, made or changed tags), so
+/// nothing after a make is ever found by name again. On this TIA Portal (measured 2026-12-18, 23 panels) a
+/// just-made tag table never becomes findable by name: TagTables.Find(name) returns null for the whole
+/// session, and the first by-name use of the table — the two-argument Tags.Create(name, table) — throws
+/// "Tag table not found.". Waiting does not help: that copy waited 8 seconds per panel and all 23 failed.
+/// Working through the objects instead is what made the same copy succeed (2,666/2,666 operations).
 /// </summary>
 public sealed class HmiPanel : IHmiPanel
 {
     private readonly HmiSoftware _software;
+    // The tag tables this panel makes, and every tag it makes or touches, by name. One copy of one panel runs
+    // on one HmiPanel instance (HmiWriter.Apply/Undo), so the caches live exactly as long as the copy does.
+    private readonly Dictionary<string, HmiTagTable> _madeTables = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HmiTag> _tags = new(StringComparer.OrdinalIgnoreCase);
 
     public HmiPanel(HmiSoftware software) => _software = software;
 
-    public bool HasTagTable(string name) => Call(() => _software.TagTables.Find(name) != null);
+    public bool HasTagTable(string name) => Call(() => _madeTables.ContainsKey(name)
+        || _software.TagTables.Find(name) != null);
 
-    public bool TagTableIsEmpty(string name) => Call(() => _software.TagTables.Find(name)?.Tags.Count == 0);
+    public bool TagTableIsEmpty(string name) => Call(() =>
+        (_madeTables.TryGetValue(name, out var made) ? made : _software.TagTables.Find(name))?.Tags.Count == 0);
 
     /// <summary>
-    /// Makes the tag table and waits until TIA Portal registers it. Measured on the failed copy of 2026-12-18
-    /// (23 panels): TagTables.Create returns, but the first by-name use of the new table throws "Tag table not
-    /// found." and even TagTables.Find(name) returns null for a while — every panel failed on its first tag in
-    /// the new table. So the create is not done until the table is findable by name; TIA Portal is nudged with a
-    /// fresh enumeration between tries. Never findable: the copy refuses this panel with a clear reason.
+    /// Makes the tag table and keeps the object TIA Portal hands back. Nothing waits for the table to become
+    /// findable by name — on this TIA Portal it never does (see the class doc) — and no tag is ever made
+    /// through the two-argument Tags.Create(name, table): that lookup is what threw "Tag table not found."
+    /// on fresh tables. The old wait-for-registration approach measured 2026-12-18: 8 seconds per panel,
+    /// all 23 panels failed, and the empty tables could not even be removed again by name.
     /// </summary>
     public void CreateTagTable(string name)
     {
         Run(() =>
         {
-            _software.TagTables.Create(name);
-            for (var attempt = 0; attempt < 16; attempt++)
-            {
-                if (attempt > 0) Thread.Sleep(500);
-                if (FindTable(name) != null) return;
-                foreach (var _ in _software.TagTables) { } // a fresh enumeration nudges TIA Portal's registration
-            }
-            throw new HmiPanelException("the tag table " + name + " did not appear on the panel within 8 seconds after making it."
-                + " TIA Portal does not register it, so no tag can be made in it. Nothing was written to the panel.");
+            var made = _software.TagTables.Create(name);
+            _madeTables[name] = made;
         });
     }
 
-    /// <summary>Makes the tag and waits until it is findable (see <see cref="CreateTagTable"/>).</summary>
+    /// <summary>
+    /// Makes the tag through the named table's own tag composition — the table object is already in hand
+    /// (made in this copy or found once), so TIA Portal never looks the fresh name up again. The tag object is
+    /// kept for MakeLike, the put-back and the read-back; nothing polls for it.
+    /// </summary>
     public void CreateTag(string name, string table)
     {
         Run(() =>
         {
-            _software.Tags.Create(name, table);
-            for (var attempt = 0; attempt < 8; attempt++)
-            {
-                if (attempt > 0) Thread.Sleep(250);
-                if (HmiReader.FindTag(_software, name) != null) return;
-            }
-            throw new HmiPanelException("the tag " + name + " did not appear on the panel within 2 seconds after making it."
-                + " Nothing more is written to this panel; it is put back as it was.");
+            var made = TableFor(table).Tags.Create(name);
+            _tags[name] = made;
         });
     }
 
-    public void DeleteTagTable(string name) => Run(() => Table(name).Delete());
+    public void DeleteTagTable(string name) => Run(() =>
+    {
+        var table = _madeTables.TryGetValue(name, out var made) ? made : Table(name);
+        table.Delete();
+        _madeTables.Remove(name);
+    });
 
-    public bool HasTag(string name) => Call(() => HmiReader.FindTag(_software, name) != null);
+    public bool HasTag(string name) => Call(() => TagOrNull(name) != null);
 
     public HmiTagInfo? FindTag(string name)
     {
-        var tag = Call(() => HmiReader.FindTag(_software, name));
+        var tag = Call(() => TagOrNull(name));
         return tag == null ? null : Call(() => HmiReader.ReadTag(tag));
     }
 
     public void MakeLike(string name, HmiTagInfo wanted) => Run(() => HmiWriter.MakeLike(Tag(name), wanted));
 
-    public void DeleteTag(string name) => Run(() => Tag(name).Delete());
+    public void DeleteTag(string name) => Run(() =>
+    {
+        var tag = Tag(name);
+        tag.Delete();
+        _tags.Remove(name);
+    });
 
     private HmiTagTable Table(string name) =>
         FindTable(name) ?? throw new HmiPanelException("the tag table " + name + " is not on the panel any more");
 
-    /// <summary>The tag table by name; null when TIA Portal does not register it (yet).</summary>
+    /// <summary>The table for tags to be made in: the one this copy made, or one found once by name.</summary>
+    private HmiTagTable TableFor(string name) => _madeTables.TryGetValue(name, out var made) ? made
+        : Table(name);
+
+    /// <summary>
+    /// The tag table by name. Find first; when TIA Portal does not register the name (measured on fresh tables:
+    /// Find stays null for the whole session), the whole composition is walked and every table's name is read —
+    /// the walk sees what Find does not. Null when neither finds it.
+    /// </summary>
     private HmiTagTable? FindTable(string name)
     {
-        try { return _software.TagTables.Find(name); }
+        try
+        {
+            var found = _software.TagTables.Find(name);
+            if (found != null) return found;
+            foreach (var table in _software.TagTables)
+                if (string.Equals(table.Name, name, StringComparison.OrdinalIgnoreCase)) return table;
+            return null;
+        }
         // TIA Portal refusing to look up a table is not "the panel has no such table": only a portal that
         // stopped answering is swallowed here. Every other refusal goes out.
         catch (EngineeringException ex) when (!PortalGone(ex)) { return null; }
     }
 
     private HmiTag Tag(string name) =>
-        HmiReader.FindTag(_software, name) ?? throw new HmiPanelException("the tag " + name + " is not on the panel any more");
+        TagOrNull(name) ?? throw new HmiPanelException("the tag " + name + " is not on the panel any more");
+
+    /// <summary>The tag by name: a made or touched one from the cache, or one found by name and cached.</summary>
+    private HmiTag? TagOrNull(string name) =>
+        _tags.TryGetValue(name, out var known) ? known : CacheTag(name);
+
+    /// <summary>Finds the tag by name (one COM call) and caches it when TIA Portal does register it.</summary>
+    private HmiTag? CacheTag(string name)
+    {
+        var tag = HmiReader.FindTag(_software, name);
+        if (tag != null) _tags[name] = tag;
+        return tag;
+    }
 
     private static T Call<T>(Func<T> work)
     {
@@ -130,7 +170,7 @@ public sealed class HmiPanel : IHmiPanel
         return false;
     }
 
-    private static Exception Translate(Exception ex)
+    internal static Exception Translate(Exception ex)
     {
         if (ex is HmiPanelException) return ex;
         var inner = ex;

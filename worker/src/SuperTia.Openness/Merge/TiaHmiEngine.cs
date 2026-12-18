@@ -98,7 +98,7 @@ public sealed class TiaHmiEngine : IHmiEngine
                 throw new WindowRefusedException("This copy was carried out before (" + string.Join(", ", madeBefore) + "). Nothing is written a second time."
                     + " Undo it if that is not what you want.");
             session.NoteSlowConnect(log);
-            var handles = hmis.Select(h => HmiInventory.Find(session, h)).ToList();
+            var handles = HmiInventory.Find(session, hmis);
             log("");
             log("Reading the connections of the " + HmiFlow.Panels(handles.Count) + " and the tags the copy touches again, to check that nothing changed since the reading ...");
             var stale = new List<(string Hmi, string What)>();
@@ -199,6 +199,9 @@ public sealed class TiaHmiEngine : IHmiEngine
             if (!PathUtil.SamePath(session.ProjectPath, plan.ProjectPath))
                 throw new WindowRefusedException("The plan belongs to another project than the one that is open in TIA Portal. Nothing was written.");
             session.NoteSlowConnect(log);
+            // One walk over the devices for all panels (a walk per panel re-enumerated the whole device tree).
+            // A missing panel still fails per panel, inside the loop, as it did before.
+            var byName = HmiInventory.Find(session).ToDictionary(h => h.DeviceName, StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < hmis.Count; i++)
             {
                 var name = hmis[i];
@@ -222,7 +225,9 @@ public sealed class TiaHmiEngine : IHmiEngine
                 Tell(step, new HmiStep { Phase = HmiCopyPhase.Undoing, Hmi = name, Index = i + 1, Total = hmis.Count });
                 try
                 {
-                    HmiWriter.Undo(HmiInventory.Find(session, name), Target(plan, name), journal, store, log);
+                    if (!byName.TryGetValue(name, out var handle))
+                        throw new WindowException("This project has no HMI named '" + name + "' any more. Read the HMIs again.");
+                    HmiWriter.Undo(handle, Target(plan, name), journal, store, log);
                     log(name + ": put back as it was before the copy.");
                     report.Panels.Add(new HmiPanelResult { Hmi = name, State = HmiPanelState.Undone });
                     Tell(step, new HmiStep { Phase = HmiCopyPhase.Done, Hmi = name, Index = i + 1, Total = hmis.Count, Outcome = HmiPanelState.Undone });
